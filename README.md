@@ -41,51 +41,65 @@ Pending modules are already registered in the shell: they show as offline with t
 - Azurite from `C:\devspace\Contoso\0 - Utils\azurite` (`.\azurite.ps1 up`) for the Storage module
 - `config.json` for the Service Bus emulator (git-ignored; copy it from a teammate or `config.example.json`). The emulator reads it only at startup.
 
-## 🚀 Develop (Unified 2-Process Architecture)
+## 🚀 Quick Start: Levantar Todo en Local (1 Comando)
 
-**NEW:** The monorepo now runs with **unified architecture** — just 2 processes (1 backend + 1 frontend) instead of 10+.
+### Requerimientos Previos
+- Node.js 22+ y pnpm 12 (`npm i -g pnpm@12`)
+- Docker Engine with Compose
+- `config.json` para Service Bus emulator (copy from `config.example.json`)
 
-### Quick Start (5 min)
-```powershell
-pnpm install                               # Install dependencies (first time only)
-pnpm dev                                   # Backend (4000) + Frontend (5173) unified
-# Open http://localhost:5173
+### Levanta Todo con UN SOLO COMANDO
+```bash
+pnpm install && pnpm dev
 ```
 
-**That's it!** All 9 services run as internal modules in the backend. All 9 MFEs load as lazy components in the frontend.
+Eso es todo. Luego abre http://localhost:5173
 
-### Full Documentation
-- **Quick start?** → [README-DEV.md](./README-DEV.md)
-- **All details?** → [DOCUMENTATION-INDEX.md](./DOCUMENTATION-INDEX.md)
-- **Performance?** → [ARCHITECTURE-BEFORE-AFTER.md](./ARCHITECTURE-BEFORE-AFTER.md)
-- **Transitioning?** → [MIGRATION-GUIDE.md](./MIGRATION-GUIDE.md)
+**Qué hace:**
+- Backend unificado (api-gateway + 9 servicios internos) en puerto 4000
+- Frontend unificado (Shell + 9 MFEs lazy-loaded) en puerto 5173
+- WebSocket compartido entre backend y frontend
+- Instant hot-reload para todo (servicios + MFEs)
 
-### Alternative Commands
-```powershell
-pnpm dev:infra                             # Docker emulators only
-pnpm dev:docker                            # Emulators + both processes
-pnpm dev:back                              # Backend debugging only
-pnpm dev:front                             # Frontend debugging only
-pnpm dev:federated                         # Module Federation (10+ servers)
-pnpm --filter @buswatch/mfe-storage dev    # Single MFE standalone
+### Variantes (Según Necesidad)
+
+| Comando | Qué hace | Uso |
+|---------|----------|-----|
+| `pnpm dev` | Backend + Frontend unificados | ⭐ Daily development |
+| `pnpm dev:back` | Backend only | Backend debugging |
+| `pnpm dev:front` | Frontend only | Frontend debugging |
+| `pnpm dev:infra` | Docker emulators solo | Infrastructure testing |
+| `pnpm dev:docker` | Infra + Backend + Frontend | Full stack local |
+| `pnpm dev:federated` | Shell + 9 MFEs en puertos separados | Module Federation testing |
+
+### Con Base de Datos (PostgreSQL, Service Bus, etc.)
+
+```bash
+# Terminal 1: Inicia infrastructure
+pnpm dev:infra
+
+# Terminal 2 (after infra ready, ~10 seconds):
+pnpm dev
 ```
 
-**Benefits:** 2-process unified mode uses ~800 MB memory (vs 3+ GB), starts in ~10 seconds (vs 30s), and provides instant hot-reload for all services and MFEs.
+Luego abre http://localhost:5173
 
----
+### Troubleshooting
 
-## Original Development (Keeping for Reference)
+**"Port 4000 already in use"**
+```bash
+taskkill /IM node.exe /F    # Windows
+# o reinicia el terminal
+```
 
-### Legacy Multi-Process Mode (For Special Cases)
-```powershell
+**"Cannot find module '@buswatch/mfe-*'"**
+```bash
+rm -rf node_modules pnpm-lock.yaml
 pnpm install
-docker compose up -d                       # Service Bus emulator + SQL (infrastructure only)
-pnpm dev:federated                         # Launches all 10+ servers separately
 ```
 
-This mode is still available but **not recommended for daily development**. Use `pnpm dev` instead (unified mode above).
-
----
+**"Cannot connect to database"**
+Inicia infrastructure primero: `pnpm dev:infra`
 
 ## Connection Setup
 Every Vite server proxies `/api` and `/socket.io` to `BACKEND_URL` (default: the api-gateway at `http://localhost:4000`).
