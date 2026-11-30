@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Database, Search, Settings2, X } from 'lucide-react'
+import { Archive, Database } from 'lucide-react'
 import { useBreadcrumb, useRealtimeEvent, useRemoteParams, useRoom, useTrace, type BuswatchRemoteProps } from '@buswatch/shared-sdk'
-import { EmptyState, ErrorBanner, SettingsDialog, SpinUpButton, StatusDot } from '@buswatch/shared-sdk/ui'
+import { EmptyState, ErrorBanner, SettingsDialog, SpinUpButton } from '@buswatch/shared-sdk/ui'
 import './index.css'
-import { blobApi } from './api'
-import { ContainerList } from './components/ContainerList'
-import { BlobBrowser } from './components/BlobBrowser'
+import { azuriteService } from './services/azuriteService'
+import { useUploader } from './hooks/useUploader'
+import { ContainersPanel } from './components/ContainersPanel'
+import { HierarchyExplorer } from './components/HierarchyExplorer'
+import { BlobInspector } from './components/BlobInspector'
+import { UploadWorkbench } from './components/UploadWorkbench'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
 
@@ -19,30 +22,50 @@ export default function App(props: BuswatchRemoteProps) {
   )
 }
 
+/** Normaliza un prefijo de carpeta virtual: sin "/" inicial y terminado en "/". */
+function folderOf(value: string | undefined): string {
+  const clean = (value ?? '').replace(/^\/+/, '')
+  return clean && !clean.endsWith('/') ? `${clean}/` : clean
+}
+
 function StorageModule(props: BuswatchRemoteProps) {
+  const queryClient = useQueryClient()
   const params = useRemoteParams(props)
-  useRoom('storage')
   const trace = useTrace(props.trace)
-  const searchRef = useRef<HTMLInputElement>(null)
-  const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const queryClient = useQueryClient()
+  const uploader = useUploader()
+  useRoom('storage')
 
+  const status = useQuery({ queryKey: ['blob', 'status'], queryFn: azuriteService.status, refetchInterval: 15_000 })
+  const containersQuery = useQuery({ queryKey: ['blob', 'containers'], queryFn: azuriteService.containers, refetchInterval: 30_000 })
+
+  // Deep-link: ?container=<c>&prefix=<carpeta/>&blob=<ruta>. Un blob sin prefix abre su carpeta.
+  const container = params.container ?? null
+  const blob = params.blob ?? null
+  const prefix = params.prefix !== undefined ? folderOf(params.prefix) : blob?.includes('/') ? blob.slice(0, blob.lastIndexOf('/') + 1) : ''
+  const containerExists = !!container && !!containersQuery.data?.some((item) => item.name === container)
+
+  useBreadcrumb('storage', [container, ...prefix.split('/').filter(Boolean), blob ? blob.split('/').pop() : null])
+
+  // Push del backend: refrescar solo lo afectado por la operación.
+  useRealtimeEvent('storage:changed', (event) => {
+    void queryClient.invalidateQueries({ queryKey: ['blob', 'containers'] })
+    if (event.action === 'container-deleted' && event.container === container) props.navigate({}, { replace: true })
+    void queryClient.invalidateQueries({ queryKey: ['blob', 'list', event.container] })
+    void queryClient.invalidateQueries({ queryKey: ['blob', 'container', event.container] })
+    for (const name of event.names) {
+      void queryClient.invalidateQueries({ queryKey: ['blob', 'props', event.container, name] })
+    }
+    if (event.action === 'deleted' && event.container === container && blob && event.names.includes(blob)) {
+      props.navigate({ container, prefix }, { replace: true })
+    }
+  })
   useRealtimeEvent('config:reloaded', (event) => {
     if (event.module === 'storage') void queryClient.invalidateQueries({ queryKey: ['blob'] })
   })
 
-  const status = useQuery({ queryKey: ['blob', 'status'], queryFn: blobApi.status, refetchInterval: 15_000 })
-  const containersQuery = useQuery({ queryKey: ['blob', 'containers'], queryFn: blobApi.containers, refetchInterval: 15_000 })
-
-  // Deep-link: ?container=<name>&blob=<name>
-  const container = params.container ?? null
-  const blob = params.blob ?? null
-  const containerExists = !!container && !!containersQuery.data?.some((item) => item.name === container)
-
-  useBreadcrumb('storage', [container, blob])
-
+  // Rastreo global: el id recibido filtra los blobs del nivel actual.
   const tracedId = trace?.correlationId
   const previousTrace = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -51,118 +74,112 @@ function StorageModule(props: BuswatchRemoteProps) {
     previousTrace.current = tracedId
   }, [tracedId])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], .monaco-editor')
-      if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault()
-        searchRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  const go = (next: { container?: string | null; prefix?: string; blob?: string | null }, replace = false) => {
+    const target: Record<string, string> = {}
+    const nextContainer = next.container === undefined ? container : next.container
+    if (nextContainer) target.container = nextContainer
+    const nextPrefix = next.prefix ?? (next.container !== undefined && next.container !== container ? '' : prefix)
+    if (nextPrefix) target.prefix = nextPrefix
+    if (next.blob) target.blob = next.blob
+    props.navigate(target, { replace })
+  }
 
-  const selectContainer = (name: string) => props.navigate({ container: name })
-  const selectBlob = (name: string | null) =>
-    props.navigate(name ? { container: container!, blob: name } : { container: container! }, { replace: true })
+  const upload = async (files: File[], targetPrefix: string) => {
+    if (!container) return
+    const uploaded = await uploader.upload(container, files, { prefix: targetPrefix })
+    if (uploaded?.length === 1) go({ prefix: targetPrefix, blob: uploaded[0].name })
+  }
+
+  const down = status.data?.status === 'down'
 
   return (
     <div className="flex h-full min-h-0 w-full">
-      <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface">
-        <div className="space-y-2 p-3">
-          <div className="flex items-center justify-between">
-            <span className="label">Azurite · devstoreaccount1</span>
-            <button className="icon-btn h-6 w-6" onClick={() => setSettingsOpen(true)} title="Connection settings (applied without restart)" aria-label="Storage settings">
-              <Settings2 size={13} />
-            </button>
-          </div>
-          <div className="relative">
-            <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ghost" />
-            <input
-              ref={searchRef}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  setSearch('')
-                  event.currentTarget.blur()
-                }
-              }}
-              placeholder="Filter containers"
-              className="input pl-7 pr-8"
-              spellCheck={false}
-            />
-            <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
-              {search ? (
-                <button className="icon-btn h-5 w-5" onClick={() => setSearch('')} aria-label="Clear filter">
-                  <X size={12} />
-                </button>
-              ) : (
-                <span className="kbd">/</span>
-              )}
-            </span>
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          <ContainerList
-            containers={containersQuery.data ?? []}
-            error={containersQuery.error?.message ?? (status.data?.status === 'down' ? 'Azurite is not reachable.' : undefined)}
-            loading={containersQuery.isPending}
-            search={search}
-            selected={container}
-            onSelect={selectContainer}
-          />
-        </div>
-        <footer className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-2xs text-faint" title={status.data?.detail}>
-          <StatusDot status={status.data ? status.data.status : 'pending'} />
-          <span className="flex-1 truncate">Azurite blob</span>
-          <span className="font-mono tabular-nums">
-            {!status.data ? 'checking' : status.data.status === 'up' ? `${status.data.latencyMs} ms` : 'offline'}
-          </span>
-        </footer>
-      </aside>
+      <ContainersPanel
+        containers={containersQuery.data ?? []}
+        error={containersQuery.error?.message ?? (down ? 'Azurite is not reachable.' : undefined)}
+        loading={containersQuery.isPending && !down}
+        fetching={containersQuery.isFetching || status.isFetching}
+        health={status.data}
+        selected={container}
+        onSelect={(name) => go({ container: name, prefix: '', blob: null })}
+        onDeleted={(name) => name === container && props.navigate({}, { replace: true })}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
-      {status.data?.status === 'down' ? (
+      {down ? (
         <main className="flex min-w-0 flex-1 items-center justify-center bg-base">
           <div className="w-[460px] space-y-3">
             <EmptyState icon={<Database size={18} />} title="Azurite is not reachable">
-              The API tried <span className="font-mono text-muted">{status.data.endpoint}</span>.
+              The API tried <span className="font-mono text-muted">{status.data?.endpoint}</span>.
             </EmptyState>
-            <ErrorBanner>{status.data.detail}</ErrorBanner>
-            <div className="flex justify-center gap-2">
-              <SpinUpButton service="storage" label="Start Azurite" onReady={() => void queryClient.invalidateQueries({ queryKey: ['blob'] })} />
-              <button className="btn" onClick={() => setSettingsOpen(true)}>
-                <Settings2 size={12} /> Connection settings
-              </button>
+            <ErrorBanner>{status.data?.detail}</ErrorBanner>
+            <div className="flex justify-center">
+              <SpinUpButton
+                service="storage"
+                label="Spin Up Azurite"
+                ensure={azuriteService.ensureUp}
+                room="storage"
+                onReady={() => void queryClient.invalidateQueries({ queryKey: ['blob'] })}
+              />
             </div>
           </div>
         </main>
       ) : container && containerExists ? (
-        <BlobBrowser
-          key={container}
-          container={container}
-          selected={blob}
-          onSelect={selectBlob}
-          filter={filter}
-          onFilterChange={setFilter}
-          tracedId={tracedId}
-        />
+        <>
+          <HierarchyExplorer
+            key={container}
+            container={container}
+            prefix={prefix}
+            onNavigate={(next) => go({ prefix: next, blob: null })}
+            selectedBlob={blob}
+            onSelectBlob={(name) => go({ blob: name }, true)}
+            filter={filter}
+            onFilterChange={setFilter}
+            tracedId={tracedId}
+            jobs={uploader.jobs}
+            onUpload={(files, target) => void upload(files, target)}
+            onShowUploader={() => go({ blob: null }, true)}
+          />
+          {blob ? (
+            <BlobInspector
+              key={`${container}/${blob}`}
+              container={container}
+              name={blob}
+              onClose={() => go({ blob: null }, true)}
+              onDeleted={() => go({ blob: null }, true)}
+              onReplace={(file) => void uploader.upload(container, [file], { replaceName: blob })}
+            />
+          ) : (
+            <UploadWorkbench
+              key={`${container}/${prefix}`}
+              container={container}
+              prefix={prefix}
+              jobs={uploader.jobs}
+              onUpload={(files, target) => void upload(files, target)}
+              onCreated={(name) => go({ prefix: name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '', blob: name })}
+            />
+          )}
+        </>
       ) : (
         <main className="flex min-w-0 flex-1 items-center justify-center bg-base">
           <EmptyState icon={<Archive size={18} />} title={container && containersQuery.isSuccess ? `Container “${container}” not found` : 'Select a container'}>
-            Pick a container on the left or create a new one. Blob counts and sizes come straight from Azurite.
+            Pick a container on the left or create one with <span className="font-mono text-muted">+ Container</span>. Counts, sizes and access levels come from Azurite.
           </EmptyState>
         </main>
       )}
+
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         base="/api/storage"
         title="Storage"
         fields={{
-          connectionString: { label: 'Connection string', hint: 'Used by the API to reach Azurite. A new BlobServiceClient is created on apply.', secret: true },
-          publicBlobEndpoint: { label: 'Public blob endpoint', hint: 'Host the browser uses for copied SAS URLs.' },
+          connectionString: { label: 'Connection string', hint: 'Azurite endpoint and account. A new BlobServiceClient is created on apply.', secret: true },
+          publicBlobEndpoint: { label: 'Public blob endpoint', hint: 'Host the browser uses for copied URLs and SAS links.' },
+          containerName: { label: 'Container name', hint: 'Spin Up Azurite starts this container (or reuses one running the same image).' },
+          image: { label: 'Image' },
+          composeFile: { label: 'docker-compose file', hint: 'Fallback when the Docker API is not reachable (e.g. Docker inside WSL).' },
+          composeService: { label: 'Compose service' },
         }}
       />
     </div>
