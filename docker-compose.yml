@@ -1,94 +1,480 @@
-# azure-local: emuladores de Azure + Buswatch (shell + microfrontends + API).
+# Buswatch Docker Compose: Ecosistema Completo
+# 
+# Uso:
+#   docker compose up -d                    # Todo (infraestructura + backend + frontend)
+#   docker compose --profile infra-only up  # Solo infraestructura (desarrollar con pnpm dev)
+#   docker compose logs -f                  # Ver logs
+#   docker compose down                     # Bajar todo
 #
-# Solo infraestructura (para desarrollar con pnpm dev en el host):
-#   docker compose up -d
-# Infraestructura + api-gateway (:4000 interno) + web (shell y remotes compilados detrás de nginx en http://localhost:8080):
-#   docker compose --profile app up -d --build
+# Redes internas:
+#   buswatch-net: servicios se descubren por hostname (ej: buswatch-service-bus:5672)
 #
-# Service Bus emulator: AMQP localhost:5672, health http://localhost:5300/health.
-# Lo usan los listeners locales (./mvnw quarkus:dev -Dquarkus.profile=local) y las Functions.
-# Azurite corre en su propio compose (C:\devspace\Contoso\0 - Utils\azurite) y publica 10000 en el host.
+# Volúmenes:
+#   buswatch-data: .buswatch-data/ persistente (configs en caliente, secrets, etc.)
+#   postgres-data: datos de PostgreSQL
+#   azurite-data: datos de Azurite (blobs, colas)
 
-name: azure-local
+name: buswatch
 
 services:
-  emulator:
-    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
-    container_name: servicebus-emulator
-    depends_on:
-      - mssql
+  # ============= INFRAESTRUCTURA & EMULADORES =============
+
+  # Microsoft Azurite: Blob Storage, Queue, Table
+  buswatch-azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    container_name: buswatch-azurite
+    ports:
+      - "10000:10000" # Blob
+      - "10001:10001" # Queue
+      - "10002:10002" # Table
+    volumes:
+      - azurite-data:/data
+    environment:
+      AZURITE_ACCOUNTS: devstoreaccount1:Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
+    networks:
+      - buswatch-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10000/-/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Microsoft SQL Server Edge (requerido por Service Bus Emulator)
+  buswatch-mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: buswatch-mssql
     environment:
       ACCEPT_EULA: "Y"
-      SQL_SERVER: mssql
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-OrdersLocal_123!}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-BusWatchLocal_123!}
+    volumes:
+      - mssql-data:/var/opt/mssql
+    networks:
+      - buswatch-net
+      - buswatch-db
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "${MSSQL_SA_PASSWORD:-BusWatchLocal_123!}", "-Q", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Azure Service Bus Emulator
+  buswatch-service-bus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    container_name: buswatch-service-bus
+    depends_on:
+      buswatch-mssql:
+        condition: service_healthy
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: buswatch-mssql
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-BusWatchLocal_123!}
       SQL_WAIT_INTERVAL: ${SQL_WAIT_INTERVAL:-15}
     ports:
-      - "5672:5672" # AMQP
-      - "5300:5300" # health / management
+      - "5672:5672"   # AMQP
+      - "5300:5300"   # Health/Management
     volumes:
-      - ./config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+      - ./docker/servicebus/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
     networks:
-      azure-local:
-        aliases:
-          - sb-emulator
+      - buswatch-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5300/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
-  mssql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: servicebus-mssql
+  # PostgreSQL
+  buswatch-postgres:
+    image: postgres:16-alpine
+    container_name: buswatch-postgres
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-OrdersLocal_123!}
-    networks:
-      azure-local:
-        aliases:
-          - mssql
-
-  api-gateway:
-    profiles: [app]
-    build:
-      context: .
-      dockerfile: be-services/Dockerfile
-      args:
-        APP: api-gateway
-    container_name: buswatch-api-gateway
-    environment:
-      PORT: "4000"
-      BUSWATCH_DATA_DIR: /data
-      SERVICEBUS_CONFIG_PATH: /config/config.json
-      SERVICEBUS_CONNECTION_STRING: Endpoint=sb://emulator/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
-      SERVICEBUS_HEALTH_URL: http://emulator:5300/health
-      # El backend alcanza Azurite por host.docker.internal; el navegador, por 127.0.0.1 (URLs SAS copiadas).
-      AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://host.docker.internal:10000/devstoreaccount1;
-      AZURITE_PUBLIC_BLOB_ENDPOINT: http://127.0.0.1:10000/devstoreaccount1
-    extra_hosts:
-      # Docker Engine en WSL (no Desktop) no resuelve host.docker.internal por sí solo.
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - ./config.json:/config/config.json:ro
-      # Configuración en caliente propia del contenedor (las rutas del host no valen aquí).
-      - buswatch-data:/data
-      # DockerOrchestratorService: arrancar/crear contenedores desde la UI.
-      - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      - emulator
-    networks:
-      - azure-local
-
-  web:
-    profiles: [app]
-    build:
-      context: .
-      dockerfile: Dockerfile.web
-    container_name: buswatch-web
+      POSTGRES_USER: ${POSTGRES_USER:-buswatch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buswatch}
+      POSTGRES_DB: ${POSTGRES_DB:-buswatch_local}
     ports:
-      - "8080:80"
-    depends_on:
-      - api-gateway
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
-      - azure-local
+      - buswatch-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-buswatch}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ============= BACKEND NESTJS =============
+
+  # API Gateway (puerto 4000)
+  buswatch-backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-backend
+    depends_on:
+      buswatch-azurite:
+        condition: service_healthy
+      buswatch-service-bus:
+        condition: service_healthy
+      buswatch-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "4000"
+      BUSWATCH_SERVICE: api-gateway
+      BUSWATCH_DATA_DIR: /data
+      
+      # Azure Emulators
+      AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://buswatch-azurite:10000/devstoreaccount1;QueueEndpoint=http://buswatch-azurite:10001/devstoreaccount1;TableEndpoint=http://buswatch-azurite:10002/devstoreaccount1;
+      SERVICEBUS_CONNECTION_STRING: Endpoint=sb://buswatch-service-bus/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
+      SERVICEBUS_HEALTH_URL: http://buswatch-service-bus:5300/health
+      
+      # PostgreSQL
+      POSTGRES_HOST: buswatch-postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-buswatch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buswatch}
+      POSTGRES_DB: ${POSTGRES_DB:-buswatch_local}
+    ports:
+      - "4000:4000"
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ============= MICROSERVICIOS INDIVIDUALES (profile: microservices) =============
+
+  buswatch-service-bus-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-service-bus-svc
+    depends_on:
+      - buswatch-service-bus
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4001"
+      BUSWATCH_SERVICE: svc-service-bus
+      BUSWATCH_DATA_DIR: /data
+      SERVICEBUS_CONNECTION_STRING: Endpoint=sb://buswatch-service-bus/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-storage-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-storage-svc
+    depends_on:
+      - buswatch-azurite
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4002"
+      BUSWATCH_SERVICE: svc-storage
+      BUSWATCH_DATA_DIR: /data
+      AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://buswatch-azurite:10000/devstoreaccount1;
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-functions-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-functions-svc
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4003"
+      BUSWATCH_SERVICE: svc-functions
+      BUSWATCH_DATA_DIR: /data
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-telemetry-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-telemetry-svc
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4004"
+      BUSWATCH_SERVICE: svc-telemetry
+      BUSWATCH_DATA_DIR: /data
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-gateway-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-gateway-svc
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4005"
+      BUSWATCH_SERVICE: svc-gateway
+      BUSWATCH_DATA_DIR: /data
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-vault-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-vault-svc
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4006"
+      BUSWATCH_SERVICE: svc-vault
+      BUSWATCH_DATA_DIR: /data
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-postgres-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-postgres-svc
+    depends_on:
+      - buswatch-postgres
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4007"
+      BUSWATCH_SERVICE: svc-postgres
+      BUSWATCH_DATA_DIR: /data
+      POSTGRES_HOST: buswatch-postgres
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-sandbox-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-sandbox-svc
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4008"
+      BUSWATCH_SERVICE: svc-sandbox
+      BUSWATCH_DATA_DIR: /data
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  buswatch-infra-svc:
+    profiles: ["microservices"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: buswatch-infra-svc
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "4009"
+      BUSWATCH_SERVICE: svc-infra
+      BUSWATCH_DATA_DIR: /data
+      DOCKER_SOCKET: /var/run/docker.sock
+    volumes:
+      - buswatch-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-net
+
+  # ============= FRONTEND SHELL =============
+
+  buswatch-shell:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: shell
+    container_name: buswatch-shell
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5173:80"
+    networks:
+      - buswatch-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ============= MICROFRONTENDS =============
+
+  buswatch-mfe-service-bus:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-service-bus
+    container_name: buswatch-mfe-service-bus
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5181:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-storage:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-storage
+    container_name: buswatch-mfe-storage
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5182:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-functions:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-functions
+    container_name: buswatch-mfe-functions
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5183:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-telemetry:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-telemetry
+    container_name: buswatch-mfe-telemetry
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5184:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-gateway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-gateway
+    container_name: buswatch-mfe-gateway
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5185:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-vault:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-vault
+    container_name: buswatch-mfe-vault
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5186:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-postgres:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-postgres
+    container_name: buswatch-mfe-postgres
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5187:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-sandbox:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-sandbox
+    container_name: buswatch-mfe-sandbox
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5188:80"
+    networks:
+      - buswatch-net
+
+  buswatch-mfe-infra:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_NAME: mfe-infra
+    container_name: buswatch-mfe-infra
+    depends_on:
+      - buswatch-backend
+    ports:
+      - "5189:80"
+    networks:
+      - buswatch-net
 
 networks:
-  azure-local:
+  buswatch-net:
+    driver: bridge
+  buswatch-db:
+    driver: bridge
 
 volumes:
   buswatch-data:
+  postgres-data:
+  azurite-data:
+  mssql-data:
