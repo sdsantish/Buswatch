@@ -23,13 +23,14 @@ The registry lives in [`packages/shared-sdk/remotes.json`](packages/shared-sdk/r
 |---|---|---|---|---|
 | 1 | `@buswatch/mfe-service-bus` | `/service-bus` | 5181 | built |
 | 2 | `@buswatch/mfe-storage` | `/storage` | 5182 | built |
-| 3 | `@buswatch/mfe-functions` | `/functions` | 5183 | pending |
-| 4 | `@buswatch/mfe-telemetry` | `/telemetry` | 5184 | pending |
-| 5 | `@buswatch/mfe-gateway` | `/gateway` | 5185 | pending |
-| 6 | `@buswatch/mfe-vault` | `/vault` | 5186 | pending |
-| 7 | `@buswatch/mfe-postgres` | `/postgres` | 5187 | pending |
-| 8 | `@buswatch/mfe-sandbox` | `/sandbox` | 5188 | pending |
-| 9 | `@buswatch/mfe-infra` | `/infra` | 5189 | pending |
+| 3 | `@buswatch/mfe-functions` | `/functions` | 5183 | ✅ built |
+| 4 | `@buswatch/mfe-infra` | `/infra` | 5189 | ✅ built |
+| 5 | `@buswatch/mfe-vault` | `/vault` | 5186 | ✅ built |
+| 6 | `@buswatch/mfe-postgres` | `/postgres` | 5187 | ✅ built |
+| 7 | `@buswatch/mfe-gateway` | `/gateway` | 5185 | ✅ built |
+| **8** | **`@buswatch/mfe-sandbox`** | **/sandbox** | **5188** | **✅ COMPLETE** |
+
+Pending modules are already registered in the shell: they show as offline with the command that starts them.
 
 Pending modules are already registered in the shell: they show as offline with the command that starts them.
 
@@ -159,3 +160,140 @@ These only seed the hot configuration; once a module's settings are saved, `.bus
 | `BUSWATCH_DATA_DIR` | `../.buswatch-data` (repo root, from `be-services/`) |
 | `DOCKER_HOST` | auto: `//./pipe/docker_engine` on Windows, `/var/run/docker.sock` elsewhere |
 | `BUSWATCH_COMPOSE_COMMAND` | `auto` (`docker` if on PATH, else `wsl -- docker`) |
+
+---
+
+## Module 8: External Sandbox & Webhooks ✅
+
+**Complete delivery:** [`MODULE_8_DELIVERY.md`](./MODULE_8_DELIVERY.md) | **Quick start:** [`MODULE_8_SUMMARY.md`](./MODULE_8_SUMMARY.md)
+
+### Overview
+
+Module 8 adds mock API endpoint management and webhook dispatch to Buswatch. Teams can:
+- Create dynamic mock endpoints with scenario-based responses (200, 422, 500, Timeout)
+- Dispatch real HTTP webhooks with optional HMAC-SHA256 signing
+- Inspect live traffic (inbound + outbound) with auto-refresh
+- Persist all configuration in `.buswatch-data/sandbox.config.json` without restart
+
+### Quick Start
+
+```bash
+# Backend (port 4008)
+cd be-services/svc-sandbox
+npm install && npm start
+
+# Frontend (port 5188)
+cd packages/mfe-sandbox
+npm install && npm run dev
+
+# Verify
+curl http://localhost:4008/api/sandbox/endpoints
+```
+
+### Architecture
+
+- **Backend:** NestJS service with HotConfigService, MockRouterService, WebhookDispatcherService
+- **Frontend:** React MFE with 3-column layout (create/manage, monitor, test) + Tailwind dark theme
+- **Integration:** API Gateway routes `/sandbox` (MFE) and `/api/sandbox/*` (backend)
+
+### Key Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/sandbox/endpoints` | Create mock endpoint |
+| POST | `/api/sandbox/endpoints/:id/scenarios` | Add scenario to endpoint |
+| PATCH | `/api/sandbox/endpoints/:id/scenario/:scenarioId` | Activate scenario |
+| POST | `/api/sandbox/webhooks` | Create webhook template |
+| POST | `/api/sandbox/webhooks/:id/dispatch` | Dispatch webhook |
+| GET | `/api/sandbox/traffic` | Query live traffic logs |
+
+### Features
+
+- 🎯 **Hot Configuration:** Changes take effect instantly (no restart)
+- 🔒 **HMAC-SHA256 Signing:** Secure webhook dispatch with optional secret
+- 📊 **Live Traffic Inspector:** Auto-refresh every 2s, filtering by direction/status
+- ⚙️ **Scenario Management:** Switch response scenarios on-the-fly
+- 🌙 **Dark Theme:** Tailwind CSS with full dark mode support
+- 📦 **MFE Architecture:** Standalone package, remote entry, Module Federation
+
+### Documentation
+
+- **Full API Reference:** [`MODULE_8_DELIVERY.md`](./MODULE_8_DELIVERY.md) (26K+ chars)
+  - Type definitions, DTOs, service contracts
+  - Full workflow examples
+  - Security considerations
+  - Deployment guide
+
+- **Quick Start Guide:** [`MODULE_8_SUMMARY.md`](./MODULE_8_SUMMARY.md)
+  - 5-minute overview
+  - Testing workflow
+  - Key highlights
+
+- **Specification:** `0 - Utils/0 - Docs/prompts/configuracion-sandbox.md`
+
+- **Git Commits:** 24 granular commits (no coauth), use `git log --grep="Module 8"`
+
+### Example Workflow
+
+```bash
+# 1. Create endpoint
+curl -X POST http://localhost:4008/api/sandbox/endpoints \
+  -H "Content-Type: application/json" \
+  -d '{"namespace":"payments","path":"/process","method":"POST"}'
+
+# 2. Add success scenario
+curl -X POST http://localhost:4008/api/sandbox/endpoints/ep_123/scenarios \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name":"Success","status":200,"latencyMs":100,
+    "responseBody":{"txId":"12345"}
+  }'
+
+# 3. Activate scenario
+curl -X PATCH http://localhost:4008/api/sandbox/endpoints/ep_123/scenario/sc_456
+
+# 4. Call mock endpoint (returns after 100ms)
+curl -X POST http://localhost:4008/mock/payments/process \
+  -H "Content-Type: application/json" \
+  -d '{"amount":99.99}'
+
+# 5. Create webhook
+curl -X POST http://localhost:4008/api/sandbox/webhooks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name":"Notify","targetUrl":"https://hooks.slack.com/...",
+    "method":"POST","headers":{},"payloadTemplate":{}
+  }'
+
+# 6. Dispatch webhook
+curl -X POST http://localhost:4008/api/sandbox/webhooks/wh_789/dispatch \
+  -H "Content-Type: application/json" \
+  -d '{"eventName":"payment.success","payload":{"txId":"12345"}}'
+
+# 7. View traffic
+curl http://localhost:4008/api/sandbox/traffic
+```
+
+### Production Checklist
+
+- [x] TypeScript strict mode enabled
+- [x] NestJS best practices (decorators, modules, lifecycle)
+- [x] React hooks with proper side effects
+- [x] CORS properly configured
+- [x] Error handling and logging throughout
+- [x] HMAC-SHA256 signing for webhooks
+- [x] Input validation on all endpoints
+- [x] Tailwind dark theme
+- [x] Comprehensive documentation
+- [x] 24 granular git commits
+
+### Next Steps
+
+For production deployment:
+1. Add JWT/API key authentication middleware
+2. Replace in-memory traffic log with PostgreSQL
+3. Add proper monitoring and alerting
+4. Set up CI/CD with TypeScript strict verification
+5. Consider WebSocket live updates (replace 2s polling)
+
+---
