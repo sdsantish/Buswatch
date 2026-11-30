@@ -125,7 +125,8 @@ See [CLAUDE.md](CLAUDE.md#mfe-blueprint-rule). In short: create `packages/mfe-<i
 | GET | `/api/service-bus/entities`, `/stats`, `/health` | Topology from `config.json`, peek-based counts, emulator health |
 | POST | `/api/service-bus/messages/peek`, `/receive`, `/send`, `/purge`, `/delete` | Messages (peek or receive & delete) |
 | POST | `/api/service-bus/ensure-up` | Spin Up Emulator (emulator + SQL) and reconnect the AMQP pool |
-| GET, POST, DELETE | `/api/storage/...` | Azurite containers and blobs, read-only SAS URLs |
+| GET, POST, PUT, DELETE | `/api/storage/...` | Azurite containers, hierarchy listing, streaming upload, metadata, bulk delete, SAS URLs |
+| POST | `/api/storage/ensure-up` | Spin Up Azurite and apply CORS |
 | GET | `/api/infra/docker`, `/api/infra/containers` | Docker daemon status and containers |
 | POST | `/api/infra/ensure-service`, `/api/infra/compose-up` | Start a module's infrastructure |
 | GET, POST, DELETE | `/api/{service-bus,storage,infra}/config` | Hot configuration (saved in `.buswatch-data/`) |

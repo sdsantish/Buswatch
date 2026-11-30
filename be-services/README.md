@@ -6,7 +6,7 @@ NestJS 12 monorepo (ESM, `nest-cli.json` in monorepo mode, `tsc` builder). In de
 |---|---|---|---|
 | `api-gateway` | 4000 | everything below + `GET /api/gateway` | All domain modules in one process, single Socket.IO Hub |
 | `svc-service-bus` | 4001 | `/api/service-bus/*` | Service Bus emulator: topology, counts, peek / receive & delete / send / purge / delete, AMQP link pool, live tail (`sb:watch`), emulator status push (`sb:status`), `ensure-up` |
-| `svc-storage` | 4002 | `/api/storage/*` | Azurite Blob: containers, blobs, upload, SAS URLs |
+| `svc-storage` | 4002 | `/api/storage/*` | Azurite Blob: containers with access level, virtual hierarchy listing, streaming upload, metadata, bulk delete, SAS URLs, change push (`storage:changed`), `ensure-up` + CORS |
 | `svc-infra` | 4009 | `/api/infra/*` | Docker status, containers, `ensure-service`, `compose-up` |
 | `shared-backend` | — | — | Library: `SharedBackendModule`, `HotConfigService`, `DockerOrchestratorService`, WebSocket Hub, `bootstrapService` |
 
@@ -95,6 +95,35 @@ Config fields: `connectionString`, `configPath`, `healthUrl`, `livePollMs`, `cou
   - It waits for `healthUrl` and reconnects the pool.
   - Progress goes to room `sb` (`infra:compose`, `infra:service`, `infra:ensure`).
 
+## svc-storage in detail
+
+Paths are under `/api/storage`. Blob names go in `?name=` because they may contain `/`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `status` | Is the Blob endpoint reachable? |
+| POST | `ensure-up` | **Spin Up Azurite**, then apply CORS |
+| GET, POST | `cors` | Read or re-apply the Blob service CORS rules (Buswatch origins) |
+| GET, POST | `containers` | List (blob count, public access) or create (`publicAccess: private \| blob`) |
+| GET, DELETE | `containers/:c` | Properties (access, URL, etag) or delete |
+| GET | `containers/:c/list?prefix=&cursor=&pageSize=` | One level of the virtual hierarchy (`listBlobsByHierarchy('/')` + `byPage`) |
+| POST | `containers/:c/blobs?prefix=&name=` | Multipart upload streamed to Azurite. `prefix` sets the target folder, `name` replaces that blob. |
+| POST | `containers/:c/blob/text` | Create a blob from text |
+| POST | `containers/:c/blobs/delete` | Bulk delete, with a result per blob |
+| GET, DELETE | `containers/:c/blob?name=` | Content (stream; `&download=1` for attachment) or delete |
+| GET | `containers/:c/blob/properties?name=` | ETag, type, length, MD5, tier, dates, URL, metadata |
+| PUT | `containers/:c/blob/metadata?name=` | Replace the metadata (`setMetadata`). Keys must be valid identifiers. |
+| GET | `containers/:c/blob/bytes?name=&count=` | First bytes (range read) for binary previews |
+| GET | `containers/:c/blob/url?name=` | Read-only SAS URL (1 h) on the public endpoint |
+| GET, POST, DELETE | `config` | Hot config: `connectionString`, `publicBlobEndpoint`, `containerName`, `image`, `composeFile`, `composeService` |
+
+- **Uploads**: busboy pipes each multipart file into `blockBlobClient.uploadStream`, in 4 MB blocks with 4 in flight. Files up to 1 GB never sit fully in RAM: a 200 MB upload grows the process by about 75 MB. Downloads stream `readableStreamBody`.
+- **Push**: every mutation emits `storage:changed` `{ container, action, names }` to room `storage`.
+- **`ensure-up`**: `ensureStack` with `containerName` (default `buswatch-azurite`).
+  - If no container has that name, it reuses one running the same image (e.g. an existing `azurite`), or creates it with the `azurite-data` volume.
+  - Without the Docker API it falls back to `composeFile`.
+  - Once the Blob endpoint answers, it sets CORS for the Buswatch origins, so browsers can use SAS URLs directly.
+
 ## WebSocket Hub
 
 One Socket.IO server per process, with rooms `sb`, `storage`, `functions`, `telemetry`, `gateway`, `vault`, `postgres`, `sandbox` and `infra`.
@@ -108,6 +137,7 @@ One Socket.IO server per process, with rooms `sb`, `storage`, `functions`, `tele
   | `infra:ensure`, `infra:service`, `infra:pull`, `infra:compose` | Progress of starting infrastructure |
   | `sb:messages`, `sb:tick`, `sb:stream-error` | Live tail of a socket's `sb:watch` / `sb:unwatch` |
   | `sb:status` | The Service Bus emulator went up or down |
+  | `storage:changed` | Blobs or containers changed in Azurite |
 
 - **Emitting from code**: inject `RealtimeService` and call `emit(room, event, payload)`.
 - **Domain gateways**: a domain that needs its own messages declares another `@WebSocketGateway`. It shares the Hub's server.
