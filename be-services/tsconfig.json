@@ -24,7 +24,8 @@
       "@buswatch/svc-service-bus": ["./svc-service-bus/src/index.ts"],
       "@buswatch/svc-storage": ["./svc-storage/src/index.ts"],
       "@buswatch/svc-infra": ["./svc-infra/src/index.ts"],
-      "@buswatch/svc-functions": ["./svc-functions/src/index.ts"]
+      "@buswatch/svc-functions": ["./svc-functions/src/index.ts"],
+      "@buswatch/svc-vault": ["./svc-vault/src/index.ts"]
     }
   },
   "include": ["*/src/**/*.ts"],
