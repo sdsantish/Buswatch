@@ -1,0 +1,28 @@
+{
+  "name": "@buswatch/svc-infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Buswatch backend service: Docker & infrastructure health",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "node --watch --loader tsx ./src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^10.0.0",
+    "@nestjs/core": "^10.0.0",
+    "dockerode": "^4.0.2",
+    "dotenv": "^16.4.5",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.4.0",
+    "@types/dockerode": "^3.3.29",
+    "@types/node": "^20.11.5",
+    "tsx": "^4.7.0",
+    "typescript": "^7.0.2"
+  }
+}
