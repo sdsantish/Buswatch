@@ -1,3 +1,4 @@
+@import 'tailwindcss/base';
 @import './index.css';
 
 @layer base {
@@ -9,3 +10,4 @@
     @apply text-[#cbd5e1];
   }
 }
+
