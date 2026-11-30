@@ -1,18 +1,30 @@
-# Buswatch Docker Compose: Ecosistema Completo
+# Buswatch Docker Compose: Infraestructura + 2 Procesos Principales
 # 
-# Uso:
-#   docker compose up -d                    # Todo (infraestructura + backend + frontend)
-#   docker compose --profile infra-only up  # Solo infraestructura (desarrollar con pnpm dev)
-#   docker compose logs -f                  # Ver logs
-#   docker compose down                     # Bajar todo
+# ARQUITECTURA (Desarrollo Local):
+#   • 4 Emuladores: Azurite, SQL Server, Service Bus, PostgreSQL
+#   • 1 Backend Global: api-gateway (puerto 4000) con todos los servicios importados internamente
+#   • 1 Frontend Global: shell (puerto 5173) con todos los MFEs importados internamente
 #
-# Redes internas:
-#   buswatch-net: servicios se descubren por hostname (ej: buswatch-service-bus:5672)
+# DESARROLLO LOCAL (Recomendado):
+#   pnpm dev:infra                           # Terminal 1: Levanta solo emuladores
+#   pnpm dev                                 # Terminal 2: Levanta 2 procesos (back + front)
 #
-# Volúmenes:
-#   buswatch-data: .buswatch-data/ persistente (configs en caliente, secrets, etc.)
-#   postgres-data: datos de PostgreSQL
-#   azurite-data: datos de Azurite (blobs, colas)
+# DOCKER COMPLETO (Producción-like):
+#   docker compose up -d --build             # Todo en contenedores
+#   docker compose --profile infra-only up   # Solo emuladores (para dev local)
+#   docker compose --profile microservices up # Servicios desagregados explícitos
+#
+# REDES Y DESCUBRIMIENTO:
+#   buswatch-net: Servicios internos se descubren por hostname
+#     • buswatch-postgres:5432
+#     • buswatch-service-bus:5672 (AMQP)
+#     • buswatch-azurite:10000 (Blob)
+#
+# VOLÚMENES PERSISTENTES:
+#   buswatch-data/        → Configuración (.buswatch-data/)
+#   postgres-data/        → Base de datos PostgreSQL
+#   azurite-data/         → Blob/Queue/Table storage
+#   mssql-data/           → SQL Server (requerido por Service Bus)
 
 name: buswatch
 

@@ -8,12 +8,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --recursive --parallel dev",
+    "dev": "concurrently \"pnpm dev:back\" \"pnpm dev:front\" --kill-others-on-exit",
+    "dev:back": "pnpm --filter @buswatch/be-services dev",
+    "dev:front": "pnpm --filter @buswatch/shell dev",
+    "dev:infra": "docker compose --profile infra-only up",
+    "dev:docker": "docker compose --profile infra-only up && pnpm dev",
+    "dev:federated": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" dev",
+    "dev:all": "pnpm --recursive --parallel dev",
     "dev:focus": "node scripts/dev-focus.mjs",
-    "dev:web": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" dev",
-    "dev:api": "pnpm --filter @buswatch/be-services dev",
     "build": "pnpm --recursive build",
     "build:web": "node scripts/build-web.mjs",
+    "build:mfe": "pnpm --parallel --filter \"@buswatch/mfe-*\" build",
     "preview:web": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" preview",
     "typecheck": "pnpm --recursive --parallel typecheck",
     "test": "pnpm --recursive test",
@@ -23,5 +28,8 @@
     "docker:ps": "docker compose ps",
     "docker:infra": "docker compose --profile infra-only up -d",
     "docker:clean": "docker compose down -v"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
   }
 }
