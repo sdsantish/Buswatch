@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express';
 import * as zlib from 'zlib';
 import { TelemetryController } from './controllers/telemetry.controller';
 import { TelemetryIngestService } from './services/telemetry-ingest.service';
+import { TelemetryWebSocketService } from './services/telemetry-websocket.service';
 import { HotConfigService } from './services/hot-config.service';
 
 /**
@@ -56,7 +57,8 @@ function gzipNdjsonMiddleware(req: Request, res: Response, next: NextFunction): 
 
 @Module({
   controllers: [TelemetryController],
-  providers: [TelemetryIngestService, HotConfigService],
+  providers: [TelemetryIngestService, TelemetryWebSocketService, HotConfigService],
+  exports: [TelemetryIngestService, TelemetryWebSocketService, HotConfigService],
 })
 export class TelemetryModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
