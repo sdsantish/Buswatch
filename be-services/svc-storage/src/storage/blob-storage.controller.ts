@@ -14,16 +14,41 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { BlobStorageService } from './blob-storage.service.js';
+import { AzuriteProvisionerService } from './azurite-provisioner.service.js';
 import { BulkDeleteDto, CreateContainerDto, HeadBytesQueryDto, ListLevelQueryDto, SetMetadataDto, TextBlobDto } from './storage.dto.js';
 
 /** Los nombres de blob van en query (?name=) porque pueden contener "/". */
 @Controller('api/storage')
 export class BlobStorageController {
-  constructor(private readonly blobs: BlobStorageService) {}
+  constructor(
+    private readonly blobs: BlobStorageService,
+    private readonly azurite: AzuriteProvisionerService,
+  ) {}
 
   @Get('status')
   status() {
     return this.blobs.status();
+  }
+
+  /**
+   * "Spin Up Azurite": arranca o crea el contenedor (o docker compose), espera a que el servicio
+   * Blob responda y aplica CORS. El progreso llega por la sala "storage".
+   */
+  @Post('ensure-up')
+  @HttpCode(200)
+  ensureUp() {
+    return this.azurite.ensureUp();
+  }
+
+  @Get('cors')
+  cors() {
+    return this.azurite.currentCors();
+  }
+
+  @Post('cors')
+  @HttpCode(200)
+  applyCors() {
+    return this.azurite.applyCors();
   }
 
   @Get('containers')

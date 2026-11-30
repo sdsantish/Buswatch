@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BlobServiceClient } from '@azure/storage-blob';
 import { IsNotEmpty, IsString, IsUrl } from 'class-validator';
+import { resolve } from 'node:path';
 import { ConfigStore, HotConfigService, RealtimeService } from '@buswatch/shared-backend';
 
 /** Cuenta de desarrollo bien conocida de Azurite (no es un secreto). */
@@ -17,6 +18,22 @@ export class StorageConfigDto {
   /** URL de la cuenta vista desde el navegador (para las URLs SAS copiadas). */
   @IsUrl({ require_tld: false, require_protocol: true })
   publicBlobEndpoint!: string;
+
+  /** Contenedor de "Spin Up Azurite" (si no existe, se reutiliza uno de la misma imagen o se crea). */
+  @IsString()
+  @IsNotEmpty()
+  containerName!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  image!: string;
+
+  /** docker-compose de respaldo cuando la API de Docker no responde ('' = sin compose). */
+  @IsString()
+  composeFile!: string;
+
+  @IsString()
+  composeService!: string;
 }
 
 export type StorageConfig = InstanceType<typeof StorageConfigDto>;
@@ -33,6 +50,10 @@ export class StorageConfigService extends HotConfigService<StorageConfig> {
     return {
       connectionString: process.env.AZURITE_CONNECTION_STRING || AZURITE_CONNECTION_STRING,
       publicBlobEndpoint: process.env.AZURITE_PUBLIC_BLOB_ENDPOINT ?? 'http://127.0.0.1:10000/devstoreaccount1',
+      containerName: process.env.AZURITE_CONTAINER_NAME ?? 'buswatch-azurite',
+      image: process.env.AZURITE_IMAGE ?? 'mcr.microsoft.com/azure-storage/azurite:latest',
+      composeFile: process.env.AZURITE_COMPOSE_FILE ? resolve(process.env.AZURITE_COMPOSE_FILE) : '',
+      composeService: process.env.AZURITE_COMPOSE_SERVICE ?? 'azurite',
     };
   }
 

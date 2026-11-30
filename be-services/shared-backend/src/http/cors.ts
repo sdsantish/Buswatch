@@ -12,6 +12,11 @@ const allowed = new Set([
     .filter(Boolean),
 ]);
 
+/** Orígenes permitidos (p. ej. para configurar CORS en un emulador). */
+export function allowedOrigins(): string[] {
+  return [...allowed];
+}
+
 /** Callback compatible con el middleware cors de Express y con Socket.IO. */
 export function corsOrigin(origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void): void {
   // Sin Origin: misma máquina (curl, proxy de Vite, nginx). Se permite.
