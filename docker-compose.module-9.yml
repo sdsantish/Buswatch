@@ -1,0 +1,77 @@
+# docker-compose para Module 9: Application Insights Live Telemetry
+# Ejecutar desde la raíz del proyecto:
+#   docker compose -f docker-compose.module-9.yml up -d --build
+# 
+# Servicios:
+#   - svc-telemetry: http://localhost:4004/api/telemetry
+#   - mfe-telemetry: http://localhost:5184 (Vite dev server o Module Federation)
+#
+# Para desarrollo con hot-reload (recomendado):
+#   # Terminal 1: Backend
+#   cd be-services/svc-telemetry && npm run dev
+#   
+#   # Terminal 2: Frontend
+#   cd packages/mfe-telemetry && npm run dev
+#
+# Para producción con Docker:
+#   docker compose -f docker-compose.module-9.yml up -d --build
+
+name: buswatch-module-9
+
+services:
+  svc-telemetry:
+    build:
+      context: .
+      dockerfile: be-services/Dockerfile
+      args:
+        APP: svc-telemetry
+    container_name: buswatch-svc-telemetry
+    ports:
+      - "4004:4004"
+    environment:
+      NODE_ENV: "production"
+      PORT: "4004"
+      BUSWATCH_DATA_DIR: /data
+      LOG_LEVEL: "debug"
+    volumes:
+      # Persist configuration and event data
+      - telemetry-data:/data
+      # Allow Docker orchestration (optional, for running containers from UI)
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - buswatch-module-9
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4004/api/telemetry/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  mfe-telemetry:
+    build:
+      context: .
+      dockerfile: packages/mfe-telemetry/Dockerfile
+    container_name: buswatch-mfe-telemetry
+    ports:
+      - "5184:5184"
+    environment:
+      VITE_TELEMETRY_API_URL: "http://svc-telemetry:4004"
+    depends_on:
+      svc-telemetry:
+        condition: service_healthy
+    networks:
+      - buswatch-module-9
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5184/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  buswatch-module-9:
+    driver: bridge
+
+volumes:
+  telemetry-data:
+    driver: local
