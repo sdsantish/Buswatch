@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { FunctionHostConfig, FunctionHostStatus, AzureFunction } from './functions.types'
+import { FunctionHostConfig, FunctionHostStatus, AzureFunction } from './functions.types.js'
 
 const TIMEOUT_MS = 2000
 

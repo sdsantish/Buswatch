@@ -1,8 +1,9 @@
 import { Controller, Post, Body, Get } from '@nestjs/common'
-import { FunctionsAdminService } from './services/functions-admin.service'
-import { HotConfigService, FunctionHostConfigFile } from './services/hot-config.service'
-import { DockerOrchestratorService } from './services/docker-orchestrator.service'
-import { FunctionHostConfig } from './services/functions.types'
+import { FunctionsAdminService } from './services/functions-admin.service.js'
+import { HotConfigService } from './services/hot-config.service.js'
+import { DockerOrchestratorService } from './services/docker-orchestrator.service.js'
+import type { FunctionHostConfig } from './services/functions.types.js'
+import type { FunctionHostConfigFile } from './services/hot-config.service.js'
 
 @Controller('api/functions')
 export class FunctionsController {
