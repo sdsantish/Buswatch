@@ -1,0 +1,50 @@
+# Multi-stage build para frontend: compila shared-sdk + un MFE específico
+# Parametrizable con ARG APP_NAME para compilar shell, mfe-service-bus, etc.
+
+ARG APP_NAME=shell
+
+FROM node:24-alpine AS builder
+
+ARG APP_NAME
+
+WORKDIR /app
+
+# Instalar dependencias globales
+RUN apk add --no-cache python3 make g++ git
+
+# Copiar configuración del workspace
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY tsconfig.base.json ./
+COPY .pnpmrc ./
+
+# Instalar pnpm
+RUN npm install -g pnpm@9.5.0
+
+# Instalar dependencias
+RUN pnpm install --frozen-lockfile
+
+# Copiar código fuente
+COPY packages ./packages
+
+# Compilar shared-sdk y el app específico
+RUN pnpm --filter shared-sdk build
+RUN pnpm --filter @buswatch/${APP_NAME} build
+
+# Etapa de producción: Nginx Alpine ultra-ligero
+FROM nginx:alpine
+
+ARG APP_NAME
+
+# Copiar configuración nginx
+COPY docker/nginx.conf /etc/nginx/nginx.conf
+
+# Copiar archivos compilados
+COPY --from=builder /app/packages/${APP_NAME}/dist /usr/share/nginx/html
+
+# Health check
+HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 \
+  CMD wget -q -O- http://localhost/index.html || exit 1
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
