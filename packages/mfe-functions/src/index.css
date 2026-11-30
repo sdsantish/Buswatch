@@ -1,0 +1,32 @@
+@import 'tailwindcss/components';
+@import 'tailwindcss/utilities';
+
+@layer components {
+  .workspace-panel {
+    @apply bg-gradient-to-b from-[#0a0d11] to-[#070a0e] border border-[rgba(255,255,255,0.08)];
+  }
+
+  .card-function {
+    @apply p-3 bg-[#11151c] border border-[rgba(255,255,255,0.06)] rounded-lg hover:border-[rgba(255,255,255,0.12)] transition-colors;
+  }
+
+  .btn-primary-compact {
+    @apply px-2 py-1 text-xs font-medium bg-[#10B981] text-black rounded hover:bg-[#0d9e6e] transition-colors;
+  }
+
+  .btn-secondary-compact {
+    @apply px-2 py-1 text-xs font-medium bg-[#1e293b] text-[#cbd5e1] rounded hover:bg-[#334155] transition-colors border border-[rgba(255,255,255,0.1)];
+  }
+
+  .status-badge {
+    @apply px-2 py-1 rounded text-xs font-medium inline-flex items-center gap-1;
+  }
+
+  .status-running {
+    @apply bg-green-900 text-green-200;
+  }
+
+  .status-offline {
+    @apply bg-red-900 text-red-200;
+  }
+}
