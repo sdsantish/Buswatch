@@ -1,0 +1,68 @@
+# Multi-stage build optimizado para NestJS monorepo
+# Compila api-gateway y todos los svc-* en un solo build
+
+FROM node:24-alpine AS builder
+
+WORKDIR /app
+
+# Instalar dependencias globales
+RUN apk add --no-cache python3 make g++ git curl
+
+# Copiar archivos de configuración
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY tsconfig.base.json ./
+COPY .pnpmrc ./
+
+# Instalar pnpm
+RUN npm install -g pnpm@9.5.0
+
+# Instalar dependencias
+RUN pnpm install --frozen-lockfile
+
+# Copiar código fuente
+COPY be-services ./be-services
+COPY packages/shared-sdk ./packages/shared-sdk
+
+# Compilar
+RUN pnpm --filter api-gateway build
+RUN pnpm --filter svc-service-bus build
+RUN pnpm --filter svc-storage build
+RUN pnpm --filter svc-functions build
+RUN pnpm --filter svc-gateway build
+RUN pnpm --filter svc-vault build
+RUN pnpm --filter svc-postgres build
+RUN pnpm --filter svc-sandbox build
+RUN pnpm --filter svc-telemetry build
+RUN pnpm --filter svc-infra build
+
+# Etapa de producción
+FROM node:24-alpine
+
+WORKDIR /app
+
+# Instalar dependencias mínimas
+RUN apk add --no-cache curl tini
+
+# Copiar archivos de configuración
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY .pnpmrc ./
+
+# Instalar pnpm
+RUN npm install -g pnpm@9.5.0
+
+# Copiar dependencias desde builder
+COPY --from=builder /app/node_modules ./node_modules
+
+# Copiar código compilado
+COPY --from=builder /app/be-services ./be-services
+COPY --from=builder /app/packages/shared-sdk ./packages/shared-sdk
+
+# Crear directorio de datos
+RUN mkdir -p /data
+
+# Script de entrada
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["/docker-entrypoint.sh"]
