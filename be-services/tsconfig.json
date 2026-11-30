@@ -25,7 +25,8 @@
       "@buswatch/svc-storage": ["./svc-storage/src/index.ts"],
       "@buswatch/svc-infra": ["./svc-infra/src/index.ts"],
       "@buswatch/svc-functions": ["./svc-functions/src/index.ts"],
-      "@buswatch/svc-vault": ["./svc-vault/src/index.ts"]
+      "@buswatch/svc-vault": ["./svc-vault/src/index.ts"],
+      "@buswatch/svc-postgres": ["./svc-postgres/src/index.ts"]
     }
   },
   "include": ["*/src/**/*.ts"],
