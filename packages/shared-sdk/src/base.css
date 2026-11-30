@@ -1,0 +1,33 @@
+/*
+ * Estilos de documento (fondo, tipografía, scrollbars). Solo los importa quien es dueño de la
+ * página: el shell, o un remote cuando corre standalone. Un remote montado en el shell no los trae.
+ */
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply m-0 bg-base font-sans text-base text-fg;
+    min-width: 1024px;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection {
+    background: rgba(59, 130, 246, 0.35);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  }
+  :focus-visible {
+    outline: 1px solid #3b82f6;
+    outline-offset: 1px;
+  }
+}
