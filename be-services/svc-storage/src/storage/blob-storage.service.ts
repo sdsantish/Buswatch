@@ -2,7 +2,9 @@ import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableE
 import { BlobSASPermissions, RestError, type BlobItem, type BlobPrefix, type ContainerClient } from '@azure/storage-blob';
 import type { Readable } from 'node:stream';
 import { StorageConfigService } from './storage.config.js';
+import type { IncomingMessage } from 'node:http';
 import { CONTAINER_NAME, type PublicAccess } from './storage.dto.js';
+import { streamUpload, type StreamUploadOptions, type UploadedBlob } from './stream-upload.js';
 
 const COUNT_CAP = 5000;
 const METADATA_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -209,19 +211,10 @@ export class BlobStorageService {
     return { name, size: body.length };
   }
 
-  async upload(container: string, files: Express.Multer.File[]): Promise<string[]> {
-    if (!files?.length) throw new BadRequestException('No files received');
+  /** Subida en streaming (multipart -> uploadStream), sin cargar los archivos en memoria. */
+  async upload(container: string, request: IncomingMessage, options: StreamUploadOptions): Promise<UploadedBlob[]> {
     const client = await this.existingContainer(container);
-    return this.guard(async () => {
-      const names: string[] = [];
-      for (const file of files) {
-        await client.getBlockBlobClient(file.originalname).uploadData(file.buffer, {
-          blobHTTPHeaders: { blobContentType: file.mimetype || 'application/octet-stream' },
-        });
-        names.push(file.originalname);
-      }
-      return names;
-    });
+    return this.guard(() => streamUpload(request, client, options));
   }
 
   async deleteBlob(container: string, name: string): Promise<void> {

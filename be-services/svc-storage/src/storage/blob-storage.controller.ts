@@ -10,15 +10,11 @@ import {
   Query,
   Res,
   StreamableFile,
-  UploadedFiles,
-  UseInterceptors,
+  Req,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { BlobStorageService } from './blob-storage.service.js';
 import { BulkDeleteDto, CreateContainerDto, HeadBytesQueryDto, ListLevelQueryDto, SetMetadataDto, TextBlobDto } from './storage.dto.js';
-
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 /** Los nombres de blob van en query (?name=) porque pueden contener "/". */
 @Controller('api/storage')
@@ -57,10 +53,18 @@ export class BlobStorageController {
     return this.blobs.listLevel(container, query.prefix ?? '', query.cursor, query.pageSize);
   }
 
+  /**
+   * multipart/form-data con uno o más archivos, en streaming hacia Azurite.
+   * ?prefix=carpeta/ los sube bajo esa carpeta virtual; ?name=ruta reemplaza ese blob (un archivo).
+   */
   @Post('containers/:container/blobs')
-  @UseInterceptors(FilesInterceptor('files', 20, { limits: { fileSize: MAX_UPLOAD_BYTES } }))
-  async upload(@Param('container') container: string, @UploadedFiles() files: Express.Multer.File[]) {
-    return { uploaded: await this.blobs.upload(container, files) };
+  async upload(
+    @Param('container') container: string,
+    @Query('prefix') prefix: string | undefined,
+    @Query('name') replaceName: string | undefined,
+    @Req() request: Request,
+  ) {
+    return { uploaded: await this.blobs.upload(container, request, { prefix, replaceName }) };
   }
 
   /** Crea un blob desde texto (sin archivo local). */
