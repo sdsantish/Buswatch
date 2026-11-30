@@ -358,6 +358,49 @@ importers:
         specifier: ^8.3.5
         version: 8.4.0(@types/node@25.9.12)(jiti@1.21.7)
 
+  packages/mfe-postgres:
+    dependencies:
+      '@buswatch/shared-sdk':
+        specifier: workspace:*
+        version: link:../shared-sdk
+      lucide-react:
+        specifier: ^1.63.0
+        version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@module-federation/vite':
+        specifier: ^1.25.1
+        version: 1.25.1(typescript@5.9.3)(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: ^6.1.2
+        version: 6.3.0(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))
+      autoprefixer:
+        specifier: ^10.6.2
+        version: 10.7.1(postcss@8.5.34)
+      postcss:
+        specifier: ^8.5.32
+        version: 8.5.34
+      tailwindcss:
+        specifier: ^3.4.17
+        version: 3.4.19
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.0
+        version: 8.4.0(@types/node@25.9.12)(jiti@1.21.7)
+
   packages/mfe-service-bus:
     dependencies:
       '@buswatch/shared-sdk':
@@ -415,6 +458,52 @@ importers:
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-query':
+        specifier: ^5.105.0
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      lucide-react:
+        specifier: ^1.63.0
+        version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@module-federation/vite':
+        specifier: ^1.25.1
+        version: 1.25.1(typescript@7.0.2)(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: ^6.1.2
+        version: 6.3.0(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))
+      autoprefixer:
+        specifier: ^10.6.2
+        version: 10.7.1(postcss@8.5.34)
+      postcss:
+        specifier: ^8.5.32
+        version: 8.5.34
+      tailwindcss:
+        specifier: ^3.4.17
+        version: 3.4.19
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.5
+        version: 8.4.0(@types/node@25.9.12)(jiti@1.21.7)
+
+  packages/mfe-vault:
+    dependencies:
+      '@buswatch/shared-sdk':
+        specifier: workspace:*
+        version: link:../shared-sdk
       '@tanstack/react-query':
         specifier: ^5.105.0
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -2986,6 +3075,11 @@ packages:
     resolution: {integrity: sha512-faYHw0anBbc/kWF3zFTEnxSFOAGUX9GFbOBthvDdLsIlEoWOFOtS0zgCiQYwIskL9iGXZL3kAXD8OoZ4GmMATA==}
     engines: {node: '>= 18'}
 
+  typescript@5.9.3:
+    resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   typescript@6.0.3:
     resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
     engines: {node: '>=14.17'}
@@ -3583,6 +3677,21 @@ snapshots:
 
   '@lukeed/csprng@1.1.0': {}
 
+  '@module-federation/dts-plugin@2.9.4(typescript@5.9.3)':
+    dependencies:
+      '@module-federation/error-codes': 2.9.4
+      '@module-federation/managers': 2.9.4
+      '@module-federation/sdk': 2.9.4
+      '@module-federation/third-party-dts-extractor': 2.9.4
+      adm-zip: 0.6.1
+      isomorphic-ws: 5.0.0(ws@8.21.3)
+      typescript: 5.9.3
+      undici: 7.30.1
+      ws: 8.21.3
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
   '@module-federation/dts-plugin@2.9.4(typescript@7.0.2)':
     dependencies:
       '@module-federation/error-codes': 2.9.4
@@ -3618,6 +3727,18 @@ snapshots:
   '@module-federation/sdk@2.9.4': {}
 
   '@module-federation/third-party-dts-extractor@2.9.4': {}
+
+  '@module-federation/vite@1.25.1(typescript@5.9.3)(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))':
+    dependencies:
+      '@module-federation/dts-plugin': 2.9.4(typescript@5.9.3)
+      '@module-federation/runtime': 2.9.4
+      '@module-federation/sdk': 2.9.4
+      vite: 8.4.0(@types/node@25.9.12)(jiti@1.21.7)
+    transitivePeerDependencies:
+      - bufferutil
+      - typescript
+      - utf-8-validate
+      - vue-tsc
 
   '@module-federation/vite@1.25.1(typescript@7.0.2)(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))':
     dependencies:
@@ -5645,6 +5766,8 @@ snapshots:
       content-type: 2.1.0
       media-typer: 1.1.1
       mime-types: 3.0.2
+
+  typescript@5.9.3: {}
 
   typescript@6.0.3: {}
 
