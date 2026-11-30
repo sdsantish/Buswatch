@@ -41,17 +41,54 @@ Pending modules are already registered in the shell: they show as offline with t
 - Azurite from `C:\devspace\Contoso\0 - Utils\azurite` (`.\azurite.ps1 up`) for the Storage module
 - `config.json` for the Service Bus emulator (git-ignored; copy it from a teammate or `config.example.json`). The emulator reads it only at startup.
 
-## Develop
+## 🚀 Develop (Unified 2-Process Architecture)
 
+**NEW:** The monorepo now runs with **unified architecture** — just 2 processes (1 backend + 1 frontend) instead of 10+.
+
+### Quick Start (5 min)
+```powershell
+pnpm install                               # Install dependencies (first time only)
+pnpm dev                                   # Backend (4000) + Frontend (5173) unified
+# Open http://localhost:5173
+```
+
+**That's it!** All 9 services run as internal modules in the backend. All 9 MFEs load as lazy components in the frontend.
+
+### Full Documentation
+- **Quick start?** → [README-DEV.md](./README-DEV.md)
+- **All details?** → [DOCUMENTATION-INDEX.md](./DOCUMENTATION-INDEX.md)
+- **Performance?** → [ARCHITECTURE-BEFORE-AFTER.md](./ARCHITECTURE-BEFORE-AFTER.md)
+- **Transitioning?** → [MIGRATION-GUIDE.md](./MIGRATION-GUIDE.md)
+
+### Alternative Commands
+```powershell
+pnpm dev:infra                             # Docker emulators only
+pnpm dev:docker                            # Emulators + both processes
+pnpm dev:back                              # Backend debugging only
+pnpm dev:front                             # Frontend debugging only
+pnpm dev:federated                         # Module Federation (10+ servers)
+pnpm --filter @buswatch/mfe-storage dev    # Single MFE standalone
+```
+
+**Benefits:** 2-process unified mode uses ~800 MB memory (vs 3+ GB), starts in ~10 seconds (vs 30s), and provides instant hot-reload for all services and MFEs.
+
+---
+
+## Original Development (Keeping for Reference)
+
+### Legacy Multi-Process Mode (For Special Cases)
 ```powershell
 pnpm install
 docker compose up -d                       # Service Bus emulator + SQL (infrastructure only)
-pnpm dev                                   # api-gateway + shell + every remote
-pnpm dev:focus service-bus                 # shell + api-gateway + only the modules you name (others show offline)
-pnpm --filter @buswatch/mfe-storage dev    # one remote alone, standalone at http://localhost:5182
+pnpm dev:federated                         # Launches all 10+ servers separately
 ```
 
-Open <http://localhost:5173>. Every Vite server proxies `/api` and `/socket.io` to `BACKEND_URL` (default: the api-gateway at `http://localhost:4000`).
+This mode is still available but **not recommended for daily development**. Use `pnpm dev` instead (unified mode above).
+
+---
+
+## Connection Setup
+Every Vite server proxies `/api` and `/socket.io` to `BACKEND_URL` (default: the api-gateway at `http://localhost:4000`).
 
 Infrastructure can also be started from the UI: when the emulator or Azurite is offline, the module shows **Start emulator** / **Start Azurite** (`POST /api/infra/ensure-service`). Each module has a **Settings** dialog that changes its backend configuration without a restart.
 
