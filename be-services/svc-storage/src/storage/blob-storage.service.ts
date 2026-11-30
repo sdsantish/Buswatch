@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { BlobSASPermissions, RestError, type BlobItem, type BlobPrefix, type ContainerClient } from '@azure/storage-blob';
 import type { Readable } from 'node:stream';
+import { RealtimeService } from '@buswatch/shared-backend';
 import { StorageConfigService } from './storage.config.js';
 import type { IncomingMessage } from 'node:http';
 import { CONTAINER_NAME, type PublicAccess } from './storage.dto.js';
@@ -25,6 +26,8 @@ export interface BlobSummary {
   contentType?: string;
 }
 
+export type StorageChange = 'uploaded' | 'created' | 'deleted' | 'metadata' | 'container-created' | 'container-deleted';
+
 export interface LevelPage {
   container: string;
   prefix: string;
@@ -37,7 +40,15 @@ export interface LevelPage {
 
 @Injectable()
 export class BlobStorageService {
-  constructor(private readonly hot: StorageConfigService) {}
+  constructor(
+    private readonly hot: StorageConfigService,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  /** Push a la sala "storage": los clientes refrescan solo lo afectado. */
+  private changed(container: string, action: StorageChange, names: string[] = []): void {
+    this.realtime.emit('storage', 'storage:changed', { container, action, names });
+  }
 
   /** Cliente vigente de la configuración en caliente. */
   private get client() {
@@ -92,6 +103,7 @@ export class BlobStorageService {
         .getContainerClient(name)
         .createIfNotExists(publicAccess === 'blob' ? { access: 'blob' } : undefined);
       if (!response.succeeded) throw new BadRequestException(`Container "${name}" already exists`);
+      this.changed(name, 'container-created');
       return { name, publicAccess, blobCount: 0, blobCountCapped: false, lastModified: new Date().toISOString() };
     });
   }
@@ -99,6 +111,7 @@ export class BlobStorageService {
   async deleteContainer(name: string): Promise<void> {
     const client = await this.existingContainer(name);
     await this.guard(() => client.delete());
+    this.changed(name, 'container-deleted');
   }
 
   async containerInfo(name: string) {
@@ -199,6 +212,7 @@ export class BlobStorageService {
     }
     const blob = (await this.existingContainer(container)).getBlobClient(this.blobName(name));
     await this.guard(() => blob.setMetadata(metadata));
+    this.changed(container, 'metadata', [name]);
     return this.properties(container, name);
   }
 
@@ -208,18 +222,22 @@ export class BlobStorageService {
     await this.guard(() =>
       client.getBlockBlobClient(this.blobName(name)).upload(body, body.length, { blobHTTPHeaders: { blobContentType: contentType } }),
     );
+    this.changed(container, 'created', [name]);
     return { name, size: body.length };
   }
 
   /** Subida en streaming (multipart -> uploadStream), sin cargar los archivos en memoria. */
   async upload(container: string, request: IncomingMessage, options: StreamUploadOptions): Promise<UploadedBlob[]> {
     const client = await this.existingContainer(container);
-    return this.guard(() => streamUpload(request, client, options));
+    const uploaded = await this.guard(() => streamUpload(request, client, options));
+    this.changed(container, 'uploaded', uploaded.map((blob) => blob.name));
+    return uploaded;
   }
 
   async deleteBlob(container: string, name: string): Promise<void> {
     const blob = (await this.existingContainer(container)).getBlobClient(this.blobName(name));
     await this.guard(() => blob.delete());
+    this.changed(container, 'deleted', [name]);
   }
 
   /** Borrado en lote con concurrencia limitada; informa el resultado de cada blob. */
@@ -239,6 +257,7 @@ export class BlobStorageService {
       }
     };
     await Promise.all(Array.from({ length: DELETE_CONCURRENCY }, worker));
+    if (deleted.length) this.changed(container, 'deleted', deleted);
     return { deleted, failed };
   }
 
