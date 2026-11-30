@@ -20,6 +20,8 @@
 **/*.seed
 /prompts
 config.json
+.env.docker
+
 # Builds del monorepo
 **/dist
 dist-web
