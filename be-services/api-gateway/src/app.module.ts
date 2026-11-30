@@ -3,12 +3,14 @@ import { ROOMS, RealtimeService, SharedBackendModule } from '@buswatch/shared-ba
 import { ServiceBusModule } from '@buswatch/svc-service-bus';
 import { StorageModule } from '@buswatch/svc-storage';
 import { InfraModule } from '@buswatch/svc-infra';
+import { FunctionsModule } from '@buswatch/svc-functions';
 
 /** Dominios montados en este proceso. Cada módulo nuevo (svc-*) se registra aquí. */
 const DOMAINS = [
   { id: 'service-bus', prefix: '/api/service-bus', room: 'sb' },
   { id: 'storage', prefix: '/api/storage', room: 'storage' },
   { id: 'infra', prefix: '/api/infra', room: 'infra' },
+  { id: 'functions', prefix: '/api/functions', room: 'functions' },
 ] as const;
 
 @Controller('api')
@@ -28,7 +30,7 @@ class GatewayController {
  * En producción cada svc-* puede desplegarse aparte con su propio main.ts.
  */
 @Module({
-  imports: [SharedBackendModule, ServiceBusModule, StorageModule, InfraModule],
+  imports: [SharedBackendModule, ServiceBusModule, StorageModule, InfraModule, FunctionsModule],
   controllers: [GatewayController],
 })
 export class GatewayAppModule {}
