@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshCw, Play, ExternalLink, Zap } from 'lucide-react'
 import { FunctionHostConfig, FunctionHostStatus, AzureFunction } from '../services/functions-admin.service'
 

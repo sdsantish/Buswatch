@@ -1,16 +1,21 @@
-import React, { useState, useEffect } from 'react'
-import { BuswatchRemoteProps } from '@buswatch/shared-sdk'
+import { useEffect, useState } from 'react'
+import { BuswatchRemoteProps, useBreadcrumb } from '@buswatch/shared-sdk'
 import { HostList } from './components/HostList'
 import { ControlPanel } from './components/ControlPanel'
 import { Invoker } from './components/Invoker'
 import { FunctionHostConfig, InvocationHistory, FunctionInvokeResult } from './services/functions-admin.service'
+import './index.css'
 
-function App(props: BuswatchRemoteProps) {
+function App(_props: BuswatchRemoteProps) {
   const [hosts, setHosts] = useState<FunctionHostConfig[]>([])
   const [selectedHostId, setSelectedHostId] = useState<string | null>(null)
   const [history, setHistory] = useState<InvocationHistory[]>([])
   const [lastResult, setLastResult] = useState<FunctionInvokeResult | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+
+  const selectedHost = hosts.find((h) => h.id === selectedHostId) || null
+  const breadcrumbItems = selectedHost ? [selectedHost.name] : []
+  useBreadcrumb('functions', breadcrumbItems)
 
   // Load hosts from localStorage (persisted in workspace)
   useEffect(() => {
@@ -32,22 +37,6 @@ function App(props: BuswatchRemoteProps) {
   useEffect(() => {
     localStorage.setItem('buswatch.function-hosts', JSON.stringify(hosts))
   }, [hosts])
-
-  // Update breadcrumb when host selection changes
-  useEffect(() => {
-    if (selectedHostId && selectedHostId !== null) {
-      const host = hosts.find((h) => h.id === selectedHostId)
-      if (host) {
-        props.setBreadcrumb?.(['Functions', host.name])
-      } else {
-        props.setBreadcrumb?.(['Functions'])
-      }
-    } else {
-      props.setBreadcrumb?.(['Functions'])
-    }
-  }, [selectedHostId, hosts, props])
-
-  const selectedHost = hosts.find((h) => h.id === selectedHostId) || null
 
   const handleAddHost = (config: Omit<FunctionHostConfig, 'id'>) => {
     const id = `host-${Date.now()}`

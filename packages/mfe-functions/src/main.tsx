@@ -1,14 +1,16 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import { StandaloneHarness, createStandaloneProps } from '@buswatch/shared-sdk'
-import App from './App'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createStandaloneProps } from '@buswatch/shared-sdk'
+import { StandaloneHarness } from '@buswatch/shared-sdk/ui'
 import './standalone.css'
+import App from './App'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <StandaloneHarness>
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <StandaloneHarness title="Functions">
       <App {...createStandaloneProps('functions')} />
     </StandaloneHarness>
-  </React.StrictMode>,
+  </StrictMode>,
 )
+
 

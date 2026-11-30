@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Play, Copy, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Play, Copy } from 'lucide-react'
 import { InvocationHistory, FunctionInvokeResult } from '../services/functions-admin.service'
 
 interface InvokerProps {
