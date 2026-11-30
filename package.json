@@ -16,6 +16,12 @@
     "build:web": "node scripts/build-web.mjs",
     "preview:web": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" preview",
     "typecheck": "pnpm --recursive --parallel typecheck",
-    "test": "pnpm --recursive test"
+    "test": "pnpm --recursive test",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f buswatch-backend",
+    "docker:ps": "docker compose ps",
+    "docker:infra": "docker compose --profile infra-only up -d",
+    "docker:clean": "docker compose down -v"
   }
 }
