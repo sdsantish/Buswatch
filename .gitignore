@@ -20,3 +20,9 @@
 **/*.seed
 /prompts
 config.json
+# Builds del monorepo
+**/dist
+dist-web
+
+# Configuración en caliente de los servicios (HotConfigService)
+.buswatch-data

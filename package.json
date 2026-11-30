@@ -1,0 +1,21 @@
+{
+  "name": "azure-local",
+  "private": true,
+  "description": "Buswatch: local console for the Azure emulators (Service Bus, Azurite and more), as a shell + microfrontends monorepo.",
+  "type": "module",
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --recursive --parallel dev",
+    "dev:focus": "node scripts/dev-focus.mjs",
+    "dev:web": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" dev",
+    "dev:api": "pnpm --filter @buswatch/be-services dev",
+    "build": "pnpm --recursive build",
+    "build:web": "node scripts/build-web.mjs",
+    "preview:web": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" preview",
+    "typecheck": "pnpm --recursive --parallel typecheck",
+    "test": "pnpm --recursive test"
+  }
+}

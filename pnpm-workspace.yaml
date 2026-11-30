@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+  - be-services
+
+# Scripts de instalación revisados: ninguno es necesario (pnpm 12 exige decidirlo explícitamente).
+#   cpu-features / ssh2: aceleración nativa opcional de ssh2 (dockerode solo la usa con hosts ssh://)
+#   protobufjs: postinstall que solo comprueba versiones
+allowBuilds:
+  cpu-features: false
+  ssh2: false
+  protobufjs: false
