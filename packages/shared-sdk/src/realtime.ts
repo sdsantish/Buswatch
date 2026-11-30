@@ -35,6 +35,12 @@ export interface RealtimeServerEvents {
   /** Latido del live tail cuando no hubo cambios. */
   'sb:tick': { key: string; fetchedAt: string; total: number }
   'sb:stream-error': { key: string; message: string }
+  /** Algo cambió en Azurite (subida, borrado, metadata, contenedores). */
+  'storage:changed': RoomEnvelope & {
+    container: string
+    action: 'uploaded' | 'created' | 'deleted' | 'metadata' | 'container-created' | 'container-deleted'
+    names: string[]
+  }
   /** Cambio de estado del emulador (se publica solo al cambiar). */
   'sb:status': RoomEnvelope & {
     status: 'up' | 'down'
