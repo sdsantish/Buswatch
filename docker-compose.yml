@@ -43,31 +43,6 @@ services:
         aliases:
           - mssql
 
-  svc-telemetry:
-    profiles: [app, telemetry]
-    build:
-      context: .
-      dockerfile: be-services/Dockerfile
-      args:
-        APP: svc-telemetry
-    container_name: buswatch-svc-telemetry
-    environment:
-      PORT: "4004"
-      BUSWATCH_DATA_DIR: /data
-      NODE_ENV: production
-    volumes:
-      # Configuración en caliente y persistencia de datos
-      - buswatch-telemetry-data:/data
-      # DockerOrchestratorService: arrancar/crear contenedores desde la UI
-      - /var/run/docker.sock:/var/run/docker.sock
-    networks:
-      - azure-local
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4004/api/telemetry/status"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
   api-gateway:
     profiles: [app]
     build:
@@ -117,4 +92,3 @@ networks:
 
 volumes:
   buswatch-data:
-  buswatch-telemetry-data:
