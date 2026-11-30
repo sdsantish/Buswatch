@@ -5,6 +5,7 @@ import { StorageModule } from '@buswatch/svc-storage';
 import { InfraModule } from '@buswatch/svc-infra';
 import { FunctionsModule } from '@buswatch/svc-functions';
 import { VaultModule } from '@buswatch/svc-vault';
+import { PostgresModule } from '@buswatch/svc-postgres';
 
 /** Dominios montados en este proceso. Cada módulo nuevo (svc-*) se registra aquí. */
 const DOMAINS = [
@@ -13,6 +14,7 @@ const DOMAINS = [
   { id: 'infra', prefix: '/api/infra', room: 'infra' },
   { id: 'functions', prefix: '/api/functions', room: 'functions' },
   { id: 'vault', prefix: '/api/vault', room: 'vault' },
+  { id: 'postgres', prefix: '/api/postgres', room: 'postgres' },
 ] as const;
 
 @Controller('api')
@@ -32,7 +34,7 @@ class GatewayController {
  * En producción cada svc-* puede desplegarse aparte con su propio main.ts.
  */
 @Module({
-  imports: [SharedBackendModule, ServiceBusModule, StorageModule, InfraModule, FunctionsModule, VaultModule],
+  imports: [SharedBackendModule, ServiceBusModule, StorageModule, InfraModule, FunctionsModule, VaultModule, PostgresModule],
   controllers: [GatewayController],
 })
 export class GatewayAppModule {}
