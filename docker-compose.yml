@@ -1,12 +1,15 @@
-# Emulador local de Azure Service Bus para orders-listener.
-# Provisiona el namespace "sbemulatorns" y los 6 topics definidos en ./config.json.
+# azure-local: emuladores de Azure + Buswatch (shell + microfrontends + API).
 #
-# Levantar:  docker compose up -d   (desde esta carpeta)
-# Listener:  ./mvnw quarkus:dev -Dquarkus.profile=local
-#            (usa Endpoint=sb://localhost;...;UseDevelopmentEmulator=true; en el puerto 5672)
-# Health:    http://localhost:5300/health
+# Solo infraestructura (para desarrollar con pnpm dev en el host):
+#   docker compose up -d
+# Infraestructura + api-gateway (:4000 interno) + web (shell y remotes compilados detrás de nginx en http://localhost:8080):
+#   docker compose --profile app up -d --build
+#
+# Service Bus emulator: AMQP localhost:5672, health http://localhost:5300/health.
+# Lo usan los listeners locales (./mvnw quarkus:dev -Dquarkus.profile=local) y las Functions.
+# Azurite corre en su propio compose (C:\devspace\Contoso\0 - Utils\azurite) y publica 10000 en el host.
 
-name: orders-servicebus-emulator
+name: azure-local
 
 services:
   emulator:
@@ -25,41 +28,9 @@ services:
     volumes:
       - ./config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
     networks:
-      sb-emulator:
+      azure-local:
         aliases:
           - sb-emulator
-
-  backend:
-    build:
-      context: ./backend
-      target: development
-    environment:
-      PORT: "3000"
-      SERVICEBUS_CONFIG_PATH: /app/config.json
-      SERVICEBUS_CONNECTION_STRING: Endpoint=sb://emulator/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
-    volumes:
-      - ./backend/src:/app/src
-      - ./backend/test:/app/test
-      - ./config.json:/app/config.json:ro
-    depends_on:
-      - emulator
-    networks:
-      - sb-emulator
-
-  frontend:
-    build:
-      context: ./frontend
-      target: development
-    ports:
-      - "5173:5173"
-    volumes:
-      - ./frontend/src:/app/src
-      - ./frontend/index.html:/app/index.html:ro
-      - ./frontend/vite.config.js:/app/vite.config.js:ro
-    depends_on:
-      - backend
-    networks:
-      - sb-emulator
 
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -68,9 +39,56 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-OrdersLocal_123!}
     networks:
-      sb-emulator:
+      azure-local:
         aliases:
           - mssql
 
+  api-gateway:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: be-services/Dockerfile
+      args:
+        APP: api-gateway
+    container_name: buswatch-api-gateway
+    environment:
+      PORT: "4000"
+      BUSWATCH_DATA_DIR: /data
+      SERVICEBUS_CONFIG_PATH: /config/config.json
+      SERVICEBUS_CONNECTION_STRING: Endpoint=sb://emulator/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
+      SERVICEBUS_HEALTH_URL: http://emulator:5300/health
+      # El backend alcanza Azurite por host.docker.internal; el navegador, por 127.0.0.1 (URLs SAS copiadas).
+      AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://host.docker.internal:10000/devstoreaccount1;
+      AZURITE_PUBLIC_BLOB_ENDPOINT: http://127.0.0.1:10000/devstoreaccount1
+    extra_hosts:
+      # Docker Engine en WSL (no Desktop) no resuelve host.docker.internal por sí solo.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config.json:/config/config.json:ro
+      # Configuración en caliente propia del contenedor (las rutas del host no valen aquí).
+      - buswatch-data:/data
+      # DockerOrchestratorService: arrancar/crear contenedores desde la UI.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - emulator
+    networks:
+      - azure-local
+
+  web:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: buswatch-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - azure-local
+
 networks:
-  sb-emulator:
+  azure-local:
+
+volumes:
+  buswatch-data:

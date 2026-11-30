@@ -1,0 +1,16 @@
+# Shell + remotes compilados por separado y servidos por nginx:
+#   /                       shell
+#   /remotes/<id>/          cada microfrontend (su propio bundle y remoteEntry.js)
+#   /remotes.config.json    URLs de remoteEntry que el shell lee en runtime
+#   /api, /socket.io        proxy a la API
+FROM node:24-alpine AS build
+RUN npm install --global pnpm@12.6.0
+WORKDIR /repo
+COPY . .
+RUN pnpm install --frozen-lockfile --filter "@buswatch/shell..." --filter "@buswatch/mfe-*..."
+RUN node scripts/build-web.mjs /out
+
+FROM nginx:alpine AS production
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /out /usr/share/nginx/html
+EXPOSE 80
