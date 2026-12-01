@@ -1,59 +1,179 @@
-import { Body, Controller, Get, HttpCode, Post, ServiceUnavailableException } from '@nestjs/common';
-import { DockerOrchestratorService } from '@buswatch/shared-backend';
-import { PostgresConfigService } from './postgres.config.js';
-import { SqlQueryDto, TableQueryDto } from './postgres.dto.js';
-import { PostgresService } from './postgres.service.js';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { ConnectionsService } from './connections.service.js';
+import { checkName, ENGINES } from './drivers/driver.js';
+import { AddColumnDto, ConnectionDto, DropColumnDto, ImportConnectionsDto, NameDto, RowDto, SchemaDto, SqlQueryDto, TableDto, TableQueryDto, TableRefDto } from './postgres.dto.js';
 
+/** /api/postgres: saved connections (PostgreSQL, SQL Server, MySQL), browsing, SQL console, row edits and DDL. */
 @Controller('api/postgres')
 export class PostgresController {
-  constructor(
-    private readonly postgres: PostgresService,
-    private readonly hot: PostgresConfigService,
-    private readonly docker: DockerOrchestratorService,
-  ) {}
+  constructor(private readonly connections: ConnectionsService) {}
 
-  @Get('status')
-  status() {
-    return this.postgres.status();
+  // ---------------------------------------------------------------- connections
+
+  @Get('connections')
+  list() {
+    return {
+      engines: ENGINES,
+      connections: this.connections.list().map((connection) => {
+        const driver = this.connections.driver(connection.id);
+        return { ...connection, supportsSchemas: driver.supportsSchemas, types: driver.types };
+      }),
+    };
   }
 
-  @Get('schema')
-  schema() {
-    return this.postgres.schema();
+  @Post('connections')
+  create(@Body() dto: ConnectionDto) {
+    return this.connections.upsert(dto);
   }
 
-  @Post('table')
+  @Put('connections/:id')
+  update(@Param('id') id: string, @Body() dto: ConnectionDto) {
+    return this.connections.upsert(dto, id);
+  }
+
+  @Delete('connections/:id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string) {
+    await this.connections.remove(id);
+  }
+
+  /** Workspace export / import of the connections. */
+  @Get('state')
+  state() {
+    return { connections: this.connections.list() };
+  }
+
+  @Put('state')
+  async replace(@Body() dto: ImportConnectionsDto) {
+    await this.connections.replace(dto.connections);
+    return { connections: this.connections.list() };
+  }
+
+  @Get('connections/:id/status')
+  status(@Param('id') id: string) {
+    return this.connections.status(id);
+  }
+
+  @Post('connections/:id/start')
   @HttpCode(200)
-  table(@Body() dto: TableQueryDto) {
-    return this.postgres.table(dto);
+  start(@Param('id') id: string) {
+    return this.connections.start(id);
   }
 
-  @Post('query')
-  @HttpCode(200)
-  query(@Body() dto: SqlQueryDto) {
-    return this.postgres.run(dto);
+  // ---------------------------------------------------------------- browse and query
+
+  @Get('connections/:id/databases')
+  async databases(@Param('id') id: string) {
+    return { databases: await this.connections.driver(id).databases() };
   }
 
-  /** Arranca el contenedor configurado (containerName) y espera a que acepte consultas. */
-  @Post('start')
+  @Get('connections/:id/schemas')
+  async schemas(@Param('id') id: string, @Query('database') database: string) {
+    return { schemas: await this.connections.driver(id).schemas(database || this.connections.find(id).database) };
+  }
+
+  @Get('connections/:id/columns')
+  async columns(@Param('id') id: string, @Query('database') database: string, @Query('schema') schema: string, @Query('table') table: string) {
+    return { columns: await this.connections.driver(id).columns(database, schema, table) };
+  }
+
+  @Post('connections/:id/table')
   @HttpCode(200)
-  async start() {
-    const started = Date.now();
-    const containerName = this.hot.config.containerName;
-    // Misma forma que /api/infra/ensure-service (EnsureServiceResult) para el SpinUpButton del SDK.
-    if ((await this.postgres.status()).connected) {
-      return { service: 'postgres', status: 'already-running', strategy: 'probe', containers: [{ containerName, status: 'already-running' }], elapsedMs: Date.now() - started };
-    }
-    try {
-      await this.docker.containerAction(this.hot.config.containerName, 'start');
-    } catch (error) {
-      throw new ServiceUnavailableException(`Could not start ${this.hot.config.containerName}: ${(error as Error).message} (Docker endpoint ${this.docker.endpoint()})`);
-    }
-    for (let attempt = 0; attempt < 30; attempt += 1) {
-      const status = await this.postgres.status();
-      if (status.connected) return { service: 'postgres', status: 'started', strategy: 'docker', containers: [{ containerName, status: 'started' }], elapsedMs: Date.now() - started };
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-    throw new ServiceUnavailableException(`${this.hot.config.containerName} started but PostgreSQL did not accept connections within 30 s`);
+  table(@Param('id') id: string, @Body() dto: TableQueryDto) {
+    return this.connections.driver(id).rows(dto.database, { schema: dto.schema, table: dto.table, limit: dto.limit ?? 50, offset: dto.offset ?? 0, orderBy: dto.orderBy, orderDir: dto.orderDir, filters: dto.filters ?? [] });
+  }
+
+  @Post('connections/:id/query')
+  @HttpCode(200)
+  async query(@Param('id') id: string, @Body() dto: SqlQueryDto) {
+    const result = await this.connections.driver(id).run(dto.database, dto.sql, this.connections.find(id).readOnly);
+    // Any statement may have changed the structure: the explorers refresh.
+    if (!this.connections.find(id).readOnly && result.command !== 'SELECT') this.connections.changed(id, dto.database);
+    return result;
+  }
+
+  // ---------------------------------------------------------------- rows
+
+  @Post('connections/:id/rows')
+  async insert(@Param('id') id: string, @Body() dto: RowDto) {
+    const row = await this.connections.writable(id).insert(dto.database, dto.schema, dto.table, dto.values ?? {});
+    this.connections.changed(id, dto.database);
+    return { row };
+  }
+
+  @Put('connections/:id/rows')
+  async updateRow(@Param('id') id: string, @Body() dto: RowDto) {
+    const affected = await this.connections.writable(id).update(dto.database, dto.schema, dto.table, dto.key ?? {}, dto.values ?? {});
+    this.connections.changed(id, dto.database);
+    return { affected };
+  }
+
+  @Post('connections/:id/rows/delete')
+  @HttpCode(200)
+  async deleteRow(@Param('id') id: string, @Body() dto: RowDto) {
+    const affected = await this.connections.writable(id).remove(dto.database, dto.schema, dto.table, dto.key ?? {});
+    this.connections.changed(id, dto.database);
+    return { affected };
+  }
+
+  // ---------------------------------------------------------------- structure
+
+  @Post('connections/:id/databases')
+  async createDatabase(@Param('id') id: string, @Body() dto: NameDto) {
+    await this.connections.writable(id).createDatabase(checkName('Database', dto.name));
+    this.connections.changed(id);
+    return { ok: true };
+  }
+
+  @Delete('connections/:id/databases/:name')
+  @HttpCode(204)
+  async dropDatabase(@Param('id') id: string, @Param('name') name: string) {
+    await this.connections.writable(id).dropDatabase(name);
+    this.connections.changed(id);
+  }
+
+  @Post('connections/:id/schemas')
+  async createSchema(@Param('id') id: string, @Body() dto: SchemaDto) {
+    await this.connections.writable(id).createSchema(dto.database, checkName('Schema', dto.name));
+    this.connections.changed(id, dto.database);
+    return { ok: true };
+  }
+
+  @Post('connections/:id/schemas/delete')
+  @HttpCode(200)
+  async dropSchema(@Param('id') id: string, @Body() dto: SchemaDto) {
+    await this.connections.writable(id).dropSchema(dto.database, dto.name);
+    this.connections.changed(id, dto.database);
+    return { ok: true };
+  }
+
+  @Post('connections/:id/tables')
+  async createTable(@Param('id') id: string, @Body() dto: TableDto) {
+    await this.connections.writable(id).createTable(dto.database, dto.schema, checkName('Table', dto.name), dto.columns);
+    this.connections.changed(id, dto.database);
+    return { ok: true };
+  }
+
+  @Post('connections/:id/tables/delete')
+  @HttpCode(200)
+  async dropTable(@Param('id') id: string, @Body() dto: TableRefDto) {
+    await this.connections.writable(id).dropTable(dto.database, dto.schema, dto.table);
+    this.connections.changed(id, dto.database);
+    return { ok: true };
+  }
+
+  @Post('connections/:id/columns')
+  async addColumn(@Param('id') id: string, @Body() dto: AddColumnDto) {
+    await this.connections.writable(id).addColumn(dto.database, dto.schema, dto.table, dto.column);
+    this.connections.changed(id, dto.database);
+    return { ok: true };
+  }
+
+  @Post('connections/:id/columns/delete')
+  @HttpCode(200)
+  async dropColumn(@Param('id') id: string, @Body() dto: DropColumnDto) {
+    await this.connections.writable(id).dropColumn(dto.database, dto.schema, dto.table, dto.column);
+    this.connections.changed(id, dto.database);
+    return { ok: true };
   }
 }
