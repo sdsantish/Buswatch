@@ -163,5 +163,7 @@ These were verified against the running emulators:
 - **Session-enabled subscriptions need a session receiver.** A message without a SessionId is dead-lettered.
 - **`acceptNextSession` ignores `abortSignal`.** The API races it against `SERVICEBUS_SESSION_TIMEOUT_MS`.
 - **Entities can be created and deleted live, but only through the management endpoint (port 5300), not AMQP (5672).** What is created this way is lost when the emulator restarts (it rebuilds everything from config.json), so Buswatch also writes each change to config.json. Editing an existing entity (`updateQueue`, `updateTopic`) and runtime counters fail with a parse error, so the UI only offers create and delete.
+- **Every emulator start drops and recreates its SQL databases**, so a restart always empties the queues. Entities come back from config.json; messages don't.
+- **`/health` can stay `unhealthy` while AMQP and the management API work.** Buswatch then confirms the status against the management API (`/$Resources/topics` on port 5300) before showing the emulator as offline; Spin up waits on that same endpoint.
 - **On WSL2 a published port accepts TCP even when the container is down.** That's why readiness checks use HTTP.
 - **The Functions host's `processUptime` doesn't match the host's real uptime**, so the UI doesn't show it.

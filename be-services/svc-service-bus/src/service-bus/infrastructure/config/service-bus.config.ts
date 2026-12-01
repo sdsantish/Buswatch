@@ -85,6 +85,15 @@ export class ServiceBusConfigService extends HotConfigService<ServiceBusConfig> 
     };
   }
 
+  /**
+   * URL HTTP de la API de administración (http://host:5300/…). Responde en cuanto el emulador terminó de crear
+   * sus entidades: sirve de respaldo cuando /health se queda en "unhealthy" aunque AMQP funcione.
+   */
+  get managementProbeUrl(): string {
+    const endpoint = /Endpoint=sb:\/\/([^;/]+)/i.exec(this.config.managementConnectionString)?.[1] ?? 'localhost:5300';
+    return `http://${endpoint.includes(':') ? endpoint : `${endpoint}:5300`}/$Resources/topics?api-version=2021-05&$top=1`;
+  }
+
   /** Pool AMQP vigente (cliente + senders y receivers cacheados). */
   get pool(): ServiceBusLinkPool {
     if (!this.current) throw new Error('Service Bus client is not configured');

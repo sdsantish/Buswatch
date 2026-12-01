@@ -53,13 +53,19 @@ if (process.argv.includes('--no-infra')) {
   if (!dockerOk) {
     log('Docker is not running: starting without emulators (each module shows "Spin up").')
   } else {
+    // Los contenedores de Buswatch siempre pasan por `compose up -d`: no hace nada si están al día y los recrea si
+    // cambió su configuración (p. ej. el config.json montado). Solo se salta un emulador cuando su puerto lo
+    // ocupa otra cosa (un Azurite propio, otro compose).
+    const running = new Set(
+      (compose(['ps', '--services', '--status', 'running'], { stdio: 'pipe' }).stdout?.toString() ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    )
     const pending = []
     for (const emulator of EMULATORS) {
-      if (await portOpen(emulator.port)) log(`${emulator.label}: something already listens on :${emulator.port}, reusing it`)
+      if (!running.has(emulator.service) && (await portOpen(emulator.port))) log(`${emulator.label}: another container already listens on :${emulator.port}, reusing it`)
       else pending.push(emulator)
     }
     if (pending.length) {
-      log(`Starting ${pending.map((item) => item.label).join(', ')} in Docker`)
+      log(`Emulators in Docker: ${pending.map((item) => item.label).join(', ')}`)
       const result = compose(['up', '-d', ...pending.map((item) => item.service)])
       if (result.status !== 0) log('docker compose failed: continuing; the modules show what is missing.')
     }

@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { RealtimeService } from '@buswatch/shared-backend';
 import { ServiceBusConfigService } from '../config/service-bus.config.js';
+import { ServiceBusTopologyService } from '../admin/service-bus-topology.service.js';
 
 export interface ServiceBusStatus {
   status: 'up' | 'down';
@@ -27,6 +28,7 @@ export class ServiceBusStatusService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly hot: ServiceBusConfigService,
     private readonly realtime: RealtimeService,
+    private readonly topology: ServiceBusTopologyService,
   ) {}
 
   onModuleInit(): void {
@@ -43,19 +45,26 @@ export class ServiceBusStatusService implements OnModuleInit, OnModuleDestroy {
     const started = Date.now();
     const endpoint = this.hot.config.healthUrl;
     const checkedAt = new Date().toISOString();
+    let health: ServiceBusStatus;
     try {
       const response = await fetch(endpoint, { signal: AbortSignal.timeout(2500) });
       const detail = await response.text();
-      return { status: response.ok ? 'up' : 'down', httpStatus: response.status, latencyMs: Date.now() - started, detail, endpoint, checkedAt };
+      health = { status: response.ok ? 'up' : 'down', httpStatus: response.status, latencyMs: Date.now() - started, detail, endpoint, checkedAt };
     } catch (error) {
-      return {
-        status: 'down',
-        latencyMs: Date.now() - started,
-        detail: error instanceof Error ? error.message : 'Health endpoint unreachable',
-        endpoint,
-        checkedAt,
-      };
+      health = { status: 'down', latencyMs: Date.now() - started, detail: error instanceof Error ? error.message : 'Health endpoint unreachable', endpoint, checkedAt };
     }
+    if (health.status === 'up') return health;
+    // Visto en el emulador: /health puede quedarse en "unhealthy" mientras AMQP y la administración funcionan.
+    // Si la API de administración responde, el emulador está en servicio.
+    try {
+      const response = await fetch(this.hot.managementProbeUrl, { signal: AbortSignal.timeout(2500) });
+      if (response.ok) {
+        return { ...health, status: 'up', latencyMs: Date.now() - started, detail: `Management API answers (${health.detail.slice(0, 120)} on /health)` };
+      }
+    } catch {
+      // Tampoco responde: está caído de verdad.
+    }
+    return health;
   }
 
   /** Comprueba, publica si cambió y reconecta si el emulador acaba de volver. */
@@ -66,6 +75,8 @@ export class ServiceBusStatusService implements OnModuleInit, OnModuleDestroy {
     if (previous?.status !== next.status) {
       if (previous?.status === 'down' && next.status === 'up') {
         await this.hot.reconnect();
+        // Al arrancar, el emulador recrea las entidades desde config.json: la topología leída antes ya no vale.
+        this.topology.invalidate();
         this.logger.log('Emulator is back: AMQP pool recreated');
       }
       this.realtime.emit('sb', 'sb:status', { ...next, previous: previous?.status ?? null });

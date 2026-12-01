@@ -94,7 +94,9 @@ export class ServiceBusMonitorController {
     const result = await this.docker.ensureStack({
       name: 'service-bus',
       progressRoom: 'sb',
-      ready: { url: config.healthUrl, accept: (status) => status === 200 },
+      // La API de administración responde cuando el emulador terminó de crear sus entidades (/health puede
+      // quedarse en "unhealthy" aunque funcione).
+      ready: { url: this.hot.managementProbeUrl, accept: (status) => status === 200 },
       compose: config.composeFile ? { file: config.composeFile, service: config.composeService || undefined } : undefined,
       containers: [
         { containerName: 'buswatch-mssql', image: 'mcr.microsoft.com/mssql/server:2022-latest', ports: {}, waitForPorts: [], creatable: false },
