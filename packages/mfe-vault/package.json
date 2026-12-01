@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Buswatch remote: Key Vault and App Configuration management.",
+  "description": "Buswatch remote: local Key Vault secrets, App Configuration feature flags and config exports.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@buswatch/shared-sdk": "workspace:*",
-    "@tanstack/react-query": "^5.105.0",
     "lucide-react": "^1.63.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

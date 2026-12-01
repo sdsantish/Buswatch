@@ -1,6 +1,1 @@
-export * from './types.js'
-export * from './dto/vault.dto.js'
-export { VaultModule } from './vault.module.js'
-export { HotConfigService } from './services/hot-config.service.js'
-export { VaultExporterService } from './services/vault-exporter.service.js'
-export { VaultController } from './controllers/vault.controller.js'
+export { VaultModule } from './vault/vault.module.js';

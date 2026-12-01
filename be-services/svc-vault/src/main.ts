@@ -1,11 +1,5 @@
-import { NestFactory } from '@nestjs/core'
-import { VaultModule } from './vault.module.js'
+import 'reflect-metadata';
+import { bootstrapService } from '@buswatch/shared-backend';
+import { VaultAppModule } from './app.module.js';
 
-async function bootstrap() {
-  const app = await NestFactory.create(VaultModule)
-  app.enableCors()
-  await app.listen(4006)
-  console.log('Vault service listening on http://localhost:4006')
-}
-
-bootstrap()
+await bootstrapService(VaultAppModule, { name: 'svc-vault', port: 4006 });

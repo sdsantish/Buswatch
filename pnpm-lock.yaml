@@ -649,9 +649,6 @@ importers:
       '@buswatch/shared-sdk':
         specifier: workspace:*
         version: link:../shared-sdk
-      '@tanstack/react-query':
-        specifier: ^5.105.0
-        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
       lucide-react:
         specifier: ^1.63.0
         version: 1.84.0(@types/react@19.3.3)(react@19.3.1)

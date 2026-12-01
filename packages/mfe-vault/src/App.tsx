@@ -1,152 +1,151 @@
-import { useEffect, useState } from 'react'
-import { LabelList } from './components/LabelList.js'
-import { VaultTable } from './components/VaultTable.js'
-import { EditorExporter } from './components/EditorExporter.js'
-import { vaultAdminService, type VaultItemResponse } from './services/vault-admin.service.js'
-import './App.css'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  getBus,
+  readStored,
+  toast,
+  useBreadcrumb,
+  useRealtimeEvent,
+  useRealtimeStatus,
+  useRemoteParams,
+  useRoom,
+  writeStored,
+  type BuswatchRemoteProps,
+} from '@buswatch/shared-sdk'
+import { ErrorBanner, SettingsDialog } from '@buswatch/shared-sdk/ui'
+import { DEFAULT_LABEL, STATE_KEY, effectiveItems, vaultApi, type VaultItem, type VaultView } from './api'
+import { ItemsTable, type ItemsTab } from './components/ItemsTable'
+import { LabelsPanel, type StateFilter } from './components/LabelsPanel'
+import { Editor, QuickExport } from './components/Workbench'
+import './index.css'
 
-function App() {
-  const [items, setItems] = useState<VaultItemResponse[]>([])
-  const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
-  const [selectedItem, setSelectedItem] = useState<VaultItemResponse | null>(null)
-  const [exportContent, setExportContent] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+export default function App(props: BuswatchRemoteProps) {
+  const params = useRemoteParams(props)
+  const connected = useRealtimeStatus()
+  const [view, setView] = useState<VaultView>()
+  const [error, setError] = useState<string | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [query, setQuery] = useState('')
+  const [stateFilter, setStateFilter] = useState<StateFilter>('all')
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
-  useEffect(() => {
-    loadItems()
+  const label = params.label && view?.labels.includes(params.label) ? params.label : DEFAULT_LABEL
+  const tab: ItemsTab = params.tab === 'flags' ? 'flags' : 'secrets'
+  const selectedId = params.item ?? null
+
+  useRoom('vault')
+
+  const applyView = useCallback((next: VaultView) => {
+    setView(next)
+    setError(null)
+    setRevision((value) => value + 1)
+    writeStored(STATE_KEY, { labels: next.labels, items: next.items })
   }, [])
 
-  const loadItems = async () => {
-    try {
-      setIsLoading(true)
-      const data = await vaultAdminService.getItems()
-      setItems(data)
-    } catch (err) {
-      console.error('Failed to load items:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const load = useCallback(() => {
+    vaultApi
+      .items()
+      .then(applyView)
+      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+  }, [applyView])
 
-  const labels = Array.from(new Set(items.map((item) => item.label))).sort()
-  const counts = labels.reduce(
-    (acc, label) => {
-      acc[label] = items.filter((item) => item.label === label).length
-      return acc
-    },
-    {} as Record<string, number>
+  useEffect(() => {
+    if (connected || !view) load()
+    // Recarga al (re)conectar: pudo cambiar mientras tanto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected])
+
+  useRealtimeEvent('vault:changed', () => load())
+  useRealtimeEvent('config:reloaded', (event) => event.module === 'vault' && load())
+
+  useEffect(
+    () =>
+      getBus().on('workspace:imported', ({ keys }) => {
+        if (!keys.includes(STATE_KEY)) return
+        const imported = readStored<{ labels: string[]; items: VaultItem[] } | null>(STATE_KEY, null)
+        if (!imported) return
+        vaultApi
+          .importState(imported)
+          .then((next) => {
+            applyView(next)
+            toast.success('Vault imported', { description: `${next.items.length} item(s) in ${next.labels.length} label(s)` })
+          })
+          .catch((failure: unknown) => toast.error('Could not import the vault', { description: failure instanceof Error ? failure.message : String(failure) }))
+      }),
+    [applyView],
   )
 
-  const handleEdit = (item: VaultItemResponse) => {
-    setSelectedItem(item)
+  const go = (next: Partial<Record<'label' | 'tab' | 'item', string | null>>, replace = true) => {
+    const merged: Record<string, string> = { label, tab, ...(selectedId ? { item: selectedId } : {}) }
+    for (const [key, value] of Object.entries(next)) {
+      if (value === null || value === undefined) delete merged[key]
+      else merged[key] = value
+    }
+    if (merged.label === DEFAULT_LABEL) delete merged.label
+    if (merged.tab === 'secrets') delete merged.tab
+    props.navigate(merged, { replace })
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this item?')) return
-    try {
-      setIsLoading(true)
-      await vaultAdminService.deleteItem(id)
-      await loadItems()
-      setSelectedItem(null)
-    } catch (err) {
-      console.error('Delete error:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const all = useMemo(() => (view ? effectiveItems(view, label) : []), [view, label])
+  const q = query.trim().toLowerCase()
+  const rows = all
+    .filter((item) => (tab === 'secrets' ? item.kind === 'secret' : item.kind === 'flag'))
+    .filter((item) => stateFilter === 'all' || (stateFilter === 'enabled' ? item.enabled : !item.enabled))
+    .filter((item) => !q || item.key.toLowerCase().includes(q) || item.description?.toLowerCase().includes(q))
+  const counts = { secrets: all.filter((item) => item.kind === 'secret').length, flags: all.filter((item) => item.kind === 'flag').length }
+  const selected = all.find((item) => item.id === selectedId) ?? null
 
-  const handleToggle = async (id: string) => {
-    try {
-      setIsLoading(true)
-      await vaultAdminService.toggleItem(id)
-      await loadItems()
-    } catch (err) {
-      console.error('Toggle error:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleCreateOrUpdate = async (data: Parameters<typeof vaultAdminService.createItem>[0]) => {
-    try {
-      setIsLoading(true)
-      if (selectedItem) {
-        await vaultAdminService.updateItem(selectedItem.id, data)
-      } else {
-        await vaultAdminService.createItem(data)
-      }
-      await loadItems()
-      setSelectedItem(null)
-      setExportContent(null)
-    } catch (err) {
-      console.error('Create/Update error:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleGenerateSecret = async () => {
-    try {
-      const { secret } = await vaultAdminService.generateSecret()
-      setExportContent(secret)
-      // Auto-fill the value field (would need ref or state management)
-    } catch (err) {
-      console.error('Generate secret error:', err)
-    }
-  }
-
-  const handleExport = async (format: 'env' | 'json' | 'yaml') => {
-    try {
-      setIsLoading(true)
-      const blob = await vaultAdminService.exportConfig(format, selectedLabel || undefined)
-      const text = await blob.text()
-      setExportContent(text)
-    } catch (err) {
-      console.error('Export error:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  useBreadcrumb('vault', [label, tab === 'secrets' ? 'Secrets' : 'Feature flags', selected?.key])
 
   return (
-    <div className="flex h-screen bg-white">
-      {/* Left: Labels */}
-      <div className="w-1/4 min-w-48">
-        <LabelList
-          labels={labels}
-          selectedLabel={selectedLabel}
-          onSelectLabel={setSelectedLabel}
-          counts={counts}
+    <div className="flex h-full min-h-0 w-full">
+      <LabelsPanel view={view} label={label} onLabel={(next) => go({ label: next, item: null }, false)} onChange={applyView} stateFilter={stateFilter} onStateFilter={setStateFilter} onOpenSettings={() => setSettingsOpen(true)} />
+      <ItemsTable
+        tab={tab}
+        onTab={(next) => go({ tab: next, item: null })}
+        rows={rows}
+        counts={counts}
+        query={query}
+        onQuery={setQuery}
+        selectedId={selectedId}
+        onSelect={(item) => go({ item: item.id })}
+        onNew={() => go({ item: null })}
+        onChange={applyView}
+      />
+      <aside className="flex w-[380px] shrink-0 flex-col overflow-y-auto bg-surface">
+        {error && (
+          <div className="p-3">
+            <ErrorBanner>{error}</ErrorBanner>
+          </div>
+        )}
+        <Editor
+          item={selected}
+          kind={tab === 'secrets' ? 'secret' : 'flag'}
+          label={label}
+          labels={view?.labels ?? [DEFAULT_LABEL]}
+          onSaved={(next, saved) => {
+            applyView(next)
+            const created = next.items.find((item) => item.kind === saved.kind && item.key === saved.key && item.label === saved.label)
+            // Si se guardó en otro label (y no se ve heredado aquí), se cambia a ese label.
+            const visibleHere = saved.label === label || (saved.label === DEFAULT_LABEL && next.inheritDefaultLabel)
+            go({ item: created?.id ?? null, ...(visibleHere ? {} : { label: saved.label }) })
+          }}
+          onDeleted={(next) => {
+            applyView(next)
+            go({ item: null })
+          }}
         />
-      </div>
-
-      {/* Center: Table */}
-      <div className="w-1/2 min-w-96">
-        <VaultTable
-          items={items}
-          selectedLabel={selectedLabel}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          onToggle={handleToggle}
-          isLoading={isLoading}
-        />
-      </div>
-
-      {/* Right: Editor & Exporter */}
-      <div className="w-1/4 min-w-48">
-        <EditorExporter
-          selectedItem={selectedItem}
-          exportContent={exportContent}
-          isCreating={!selectedItem}
-          onCreateOrUpdate={handleCreateOrUpdate}
-          onGenerateSecret={handleGenerateSecret}
-          onExport={handleExport}
-          onClearForm={() => setSelectedItem(null)}
-          isLoading={isLoading}
-        />
-      </div>
+        <QuickExport label={label} revision={revision} />
+      </aside>
+      <SettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        base="/api/vault"
+        title="Vault settings"
+        fields={{
+          inheritDefaultLabel: { label: 'Inherit from default', hint: 'Labels see every default key they do not redefine (exports, /kv and /appconfig).' },
+          fileName: { label: 'Data file', hint: 'JSON file inside .buswatch-data; changing it loads that file.' },
+        }}
+      />
     </div>
   )
 }
-
-export default App

@@ -1,9 +1,16 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App.js'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createStandaloneProps } from '@buswatch/shared-sdk'
+import { StandaloneHarness } from '@buswatch/shared-sdk/ui'
+import './standalone.css'
+import App from './App'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <StandaloneHarness title="Key Vault">
+      <App {...createStandaloneProps('vault')} />
+    </StandaloneHarness>
+  </StrictMode>,
 )
+
+

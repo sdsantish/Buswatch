@@ -1,45 +1,26 @@
-# Buswatch Key Vault & App Configuration Service
+# svc-vault
 
-Backend service for managing secrets, feature flags, and configuration with hot reload support.
+Local Key Vault and App Configuration. Data is stored in `.buswatch-data/buswatch-vault.json` (the file name is part of the hot config). Runs alone on :4006 and is also mounted in api-gateway.
 
-## Features
+## Admin (`/api/vault`)
 
-- **Hot Configuration**: Create, update, and delete secrets/flags in real-time
-- **Azure SDK Compatibility**: REST endpoints for Key Vault and App Configuration
-- **Export Utilities**: Generate `.env`, `local.settings.json`, and `application-local.yml`
-- **Crypto Secret Generation**: Generate secure random secrets
-- **Label Management**: Organize items by labels
-- **Feature Flags**: Manage feature toggles with enable/disable
-- **Persistent Storage**: All data stored in `.buswatch-data/vault.config.json`
+`GET items`, `POST items`, `PUT items/:id`, `PATCH items/:id/toggle`, `DELETE items/:id`, `POST labels`, `DELETE labels/:name` (empty labels only), `PUT state` (workspace import), and `GET export/{env|local.settings.json|yaml}?label=&download=1`.
 
-## API Endpoints
+Export rules:
 
-### Items Management
-- `GET /api/vault/kv/items` - List all items
-- `GET /api/vault/kv/items/:id` - Get specific item
-- `POST /api/vault/kv/items` - Create item
-- `PUT /api/vault/kv/items/:id` - Update item
-- `PATCH /api/vault/kv/items/:id/toggle` - Toggle enabled status
-- `DELETE /api/vault/kv/items/:id` - Delete item
+- `.env`: names in `UPPER_SNAKE_CASE`, with `__` for each level (`Database--ConnectionString` → `DATABASE__CONNECTION_STRING`). Flags become `FEATURE_MANAGEMENT__<NAME>`.
+- `local.settings.json`: `Values` is flat and uses `__` as the separator. Flags become `FeatureManagement__<name>`.
+- YAML: `--` and `:` become nested levels, and flags go under `feature-management`.
 
-### Utilities
-- `POST /api/vault/generate-secret` - Generate secure secret
-- `GET /api/vault/export/:format` - Export items (env/json/yaml)
+Exports include only enabled secrets.
 
-### Azure SDK Endpoints
-- `GET /api/vault/kv/secrets/:name` - Get secret (Azure Key Vault format)
-- `GET /api/vault/appconfig/kv/:key` - Get feature flag (App Configuration format)
+## Emulation
 
-## Environment Variables
+| Route | Shape |
+| --- | --- |
+| `GET /kv/secrets/{name}[/{version}]?label=` | Key Vault SecretBundle (`value`, `id`, `attributes`). A disabled secret returns 403 `Forbidden`; a missing one returns 404 `SecretNotFound`. |
+| `GET /kv/secrets?label=` | Listing without values |
+| `GET /appconfig/kv/{key}?label=` | App Configuration KeyValue. `.appconfig.featureflag/{name}` returns the flag JSON with content type `application/vnd.microsoft.appconfig.ff+json`. |
+| `GET /appconfig/kv?key=prefix*&label=` | `{ items: [...] }` |
 
-Set in `.env.local`:
-- `PORT=4006` - Service port (default: 4006)
-
-## Running
-
-```bash
-npm install
-npm run start:dev
-```
-
-Data persists to `.buswatch-data/vault.config.json`
+When `inheritDefaultLabel` is on (hot config), a label inherits every `default` key it does not redefine, like an App Configuration label override.

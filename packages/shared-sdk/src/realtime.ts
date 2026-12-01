@@ -50,6 +50,8 @@ export interface RealtimeServerEvents {
   'gateway:traffic': RoomEnvelope & { entry: unknown }
   'gateway:token': RoomEnvelope & { entry: unknown }
   'gateway:cleared': RoomEnvelope & { kind: 'traffic' | 'tokens' | 'all' }
+  /** Cambió el contenido de Key Vault / App Configuration local. */
+  'vault:changed': RoomEnvelope & { action: string; ids: string[] }
   /** Cambiaron las App Registrations, APIs o Subscription Keys. */
   'gateway:state': RoomEnvelope & { apps: number; apis: number; keys: number }
   /** Cambio de estado del emulador (se publica solo al cambiar). */
