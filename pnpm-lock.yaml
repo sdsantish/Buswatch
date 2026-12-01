@@ -434,7 +434,7 @@ importers:
     devDependencies:
       '@module-federation/vite':
         specifier: ^1.25.1
-        version: 1.25.1(typescript@5.9.3)(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))
+        version: 1.25.1(typescript@7.0.2)(vite@8.4.0(@types/node@25.9.12)(jiti@1.21.7))
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.3
@@ -454,10 +454,10 @@ importers:
         specifier: ^3.4.17
         version: 3.4.19
       typescript:
-        specifier: ^5.3.3
-        version: 5.9.3
+        specifier: ^7.0.2
+        version: 7.0.2
       vite:
-        specifier: ^8.4.0
+        specifier: ^8.3.5
         version: 8.4.0(@types/node@25.9.12)(jiti@1.21.7)
 
   packages/mfe-sandbox:

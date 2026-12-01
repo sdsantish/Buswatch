@@ -1,11 +1,5 @@
-import { NestFactory } from '@nestjs/core'
-import { PostgresAppModule } from './app.module.js'
+import 'reflect-metadata';
+import { bootstrapService } from '@buswatch/shared-backend';
+import { PostgresAppModule } from './app.module.js';
 
-async function bootstrap() {
-  const app = await NestFactory.create(PostgresAppModule)
-  app.enableCors()
-  await app.listen(4007)
-  console.log('PostgreSQL Inspector service listening on http://localhost:4007')
-}
-
-bootstrap()
+await bootstrapService(PostgresAppModule, { name: 'svc-postgres', port: 4007 });

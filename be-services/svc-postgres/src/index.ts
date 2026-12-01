@@ -1,7 +1,1 @@
-export * from './types.js'
-export * from './dto/postgres.dto.js'
-export { PostgresModule } from './postgres.module.js'
-export { PostgresAppModule } from './app.module.js'
-export { HotConfigService } from './services/hot-config.service.js'
-export { PostgresQueryService } from './services/postgres-query.service.js'
-export { PostgresController } from './controllers/postgres.controller.js'
+export { PostgresModule } from './postgres/postgres.module.js';
