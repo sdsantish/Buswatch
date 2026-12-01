@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { toast } from '@buswatch/shared-sdk'
 import { cx } from '@buswatch/shared-sdk/ui'
@@ -44,13 +44,22 @@ export function EntityDialog({ kind, topic, onClose, onCreated }: { kind: Topolo
   const [spec, setSpec] = useState<EntitySpec>({ name: '' })
   const [busy, setBusy] = useState(false)
 
+  // The parent passes onClose inline and re-renders on every poll and realtime event: keep the latest one in a
+  // ref so the form only resets when the dialog opens (or switches kind/topic), never while typing.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
     if (!kind) return
     setSpec({ name: '', maxDeliveryCount: kind === 'topic' ? undefined : 10, lockDuration: kind === 'topic' ? undefined : 'PT1M', defaultMessageTimeToLive: 'PT1H' })
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+  }, [kind, topic])
+
+  useEffect(() => {
+    if (!kind) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onCloseRef.current()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [kind, onClose])
+  }, [kind])
 
   if (!kind) return null
 
