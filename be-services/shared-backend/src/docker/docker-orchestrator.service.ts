@@ -145,18 +145,57 @@ export class DockerOrchestratorService {
    */
   async containerAction(idOrName: string, action: 'start' | 'stop' | 'restart'): Promise<{ id: string; name: string; state: string }> {
     const container = this.docker.getContainer(idOrName);
+    let result: { id: string; name: string; state: string };
     try {
-      if (action === 'start') await container.start();
-      else if (action === 'stop') await container.stop({ t: 10 });
-      else await container.restart({ t: 10 });
+      try {
+        if (action === 'start') await container.start();
+        else if (action === 'stop') await container.stop({ t: 10 });
+        else await container.restart({ t: 10 });
+      } catch (error) {
+        // 304: ya estaba en ese estado; no es un error para el usuario.
+        if ((error as { statusCode?: number }).statusCode !== 304) throw error;
+      }
+      const info = await container.inspect();
+      result = { id: info.Id.slice(0, 12), name: info.Name.replace(/^\//, ''), state: info.State.Status };
     } catch (error) {
-      // 304: ya estaba en ese estado; no es un error para el usuario.
-      if ((error as { statusCode?: number }).statusCode !== 304) throw error;
+      // Con statusCode respondió el daemon (404, 500…): ese error es el real.
+      if ((error as { statusCode?: number }).statusCode) throw error;
+      // Sin acceso a la API (Docker dentro de WSL sin socket expuesto): la CLI sí llega.
+      this.logger.warn(`Docker API unreachable (${(error as Error).message}); using the docker CLI`);
+      result = await this.containerActionViaCli(idOrName, action);
     }
-    const info = await container.inspect();
-    const result = { id: info.Id.slice(0, 12), name: info.Name.replace(/^\//, ''), state: info.State.Status };
     this.realtime.emit('infra', 'infra:container', { ...result, action });
     return result;
+  }
+
+  /** docker del PATH o docker dentro de WSL (la misma elección que composeInvocation). */
+  private runDockerCli(args: string[]): Promise<string> {
+    const { command, prefix } = this.composeInvocation();
+    // composeInvocation termina en "compose": se quita para usar la CLI de docker.
+    const base = prefix.slice(0, -1);
+    return new Promise((resolve, reject) => {
+      const child = spawn(command, [...base, ...args], { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8').replace(/\0/g, '')));
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8').replace(/\0/g, '')));
+      const timer = setTimeout(() => child.kill(), 60_000);
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        reject(new ServiceUnavailableException(`Cannot run "${command}": ${error.message}`));
+      });
+      child.once('close', (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolve(stdout.trim());
+        else reject(new ServiceUnavailableException(stderr.trim() || `${command} ${[...base, ...args].join(' ')} exited with ${code}`));
+      });
+    });
+  }
+
+  private async containerActionViaCli(idOrName: string, action: 'start' | 'stop' | 'restart') {
+    await this.runDockerCli(action === 'start' ? ['start', idOrName] : [action, '-t', '10', idOrName]);
+    const [id = '', name = '', state = ''] = (await this.runDockerCli(['inspect', '--format', '{{.Id}} {{.Name}} {{.State.Status}}', idOrName])).split(' ');
+    return { id: id.slice(0, 12), name: name.replace(/^\//, ''), state };
   }
 
   /** Estado de un contenedor por nombre exacto, o null si no existe. */

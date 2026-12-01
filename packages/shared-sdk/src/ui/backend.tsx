@@ -229,7 +229,8 @@ export function SpinUpButton({
   ensure,
   room = 'infra',
 }: {
-  service: InfraService
+  /** Preset de /api/infra/ensure-service, o cualquier nombre cuando se pasa ensure propio. */
+  service: InfraService | (string & {})
   label?: string
   onReady?: () => void
   className?: string
@@ -251,7 +252,7 @@ export function SpinUpButton({
     setBusy(true)
     setProgress('Requesting…')
     try {
-      const result = await (ensure ? ensure() : ensureService(service))
+      const result = await (ensure ? ensure() : ensureService(service as InfraService))
       toast.success(result.status === 'already-running' ? `${service} was already running` : `${service} is up`, {
         description: `${result.strategy} · ${(result.elapsedMs / 1000).toFixed(1)} s`,
       })
