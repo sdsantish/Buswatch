@@ -78,7 +78,9 @@ const children = [
   ['back', ['--filter', '@buswatch/be-services', 'dev']],
   ['front', ['--filter', '@buswatch/shell', 'dev']],
 ].map(([name, args]) => {
-  const child = spawn(pnpm, args, { cwd: root, env, stdio: ['inherit', 'pipe', 'pipe'], shell: process.platform === 'win32' })
+  // stdin 'ignore': with it inherited, Ctrl+C makes cmd (pnpm.cmd) ask "Terminate batch job (Y/N)?" and
+  // pnpm dev hangs waiting for an answer that terminals with their own UI never show.
+  const child = spawn(pnpm, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' })
   const color = name === 'back' ? '\x1b[35m' : '\x1b[32m'
   const prefix = (chunk) => chunk.toString().split(/\r?\n/).filter(Boolean).map((line) => `${color}[${name}]\x1b[0m ${line}`).join('\n')
   child.stdout.on('data', (chunk) => console.log(prefix(chunk)))
@@ -91,4 +93,14 @@ const children = [
   return child
 })
 
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => children.forEach(stop))
+// Ctrl+C: kill both process trees (taskkill /T is synchronous) and exit; nothing is left waiting.
+let stopping = false
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    if (stopping) process.exit(130)
+    stopping = true
+    log('Stopping backend and frontend…')
+    children.forEach(stop)
+    process.exit(130)
+  })
+}
