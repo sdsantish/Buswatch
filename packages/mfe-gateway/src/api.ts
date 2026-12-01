@@ -35,6 +35,29 @@ export interface SubscriptionKey {
   useCount?: number
 }
 
+export interface ManagedIdentity {
+  id: string
+  name: string
+  clientId: string
+  principalId: string
+  createdAt: string
+}
+
+export interface RoleAssignment {
+  id: string
+  principalClientId: string
+  role: string
+  /** "*" = the whole storage account, otherwise a container or queue. */
+  resource: string
+  createdAt: string
+}
+
+export interface RoleDefinition {
+  service: 'blob' | 'queue'
+  actions: string[]
+  description: string
+}
+
 export interface Endpoints {
   tenantId: string
   issuer: string
@@ -42,14 +65,19 @@ export interface Endpoints {
   jwks: string
   token: string
   apim: string
+  msi: string
 }
 
 export interface GatewayView {
   apps: AppRegistration[]
   apis: ApiRoute[]
   keys: SubscriptionKey[]
+  identities: ManagedIdentity[]
+  assignments: RoleAssignment[]
   endpoints: Endpoints
   kid: string
+  identityHeader: string
+  roleDefinitions: Record<string, RoleDefinition>
 }
 
 export type PolicyOutcome = 'ok' | 'no-route' | 'missing-key' | 'invalid-key' | 'missing-jwt' | 'invalid-jwt' | 'forbidden' | 'backend-error'
@@ -117,7 +145,7 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 
 export const gatewayApi = {
   state: () => apiFetch<GatewayView>(`${BASE}/state`),
-  importState: (state: Pick<GatewayView, 'apps' | 'apis' | 'keys'>) => apiFetch<GatewayView>(`${BASE}/state`, json('PUT', state)),
+  importState: (state: Pick<GatewayView, 'apps' | 'apis' | 'keys'> & Partial<Pick<GatewayView, 'identities' | 'assignments'>>) => apiFetch<GatewayView>(`${BASE}/state`, json('PUT', state)),
   createApp: (input: { name: string; ttlMinutes: number; roles: string[]; scopes: string[] }) => apiFetch<GatewayView>(`${BASE}/apps`, json('POST', input)),
   rotateSecret: (id: string) => apiFetch<GatewayView>(`${BASE}/apps/${id}/secret`, json('POST')),
   deleteApp: (id: string) => apiFetch<GatewayView>(`${BASE}/apps/${id}`, json('DELETE')),
@@ -127,6 +155,10 @@ export const gatewayApi = {
   createKey: (name: string) => apiFetch<GatewayView>(`${BASE}/keys`, json('POST', { name })),
   setKeyActive: (id: string, active: boolean) => apiFetch<GatewayView>(`${BASE}/keys/${id}`, json('PATCH', { active })),
   deleteKey: (id: string) => apiFetch<GatewayView>(`${BASE}/keys/${id}`, json('DELETE')),
+  createIdentity: (name: string) => apiFetch<GatewayView>(`${BASE}/identities`, json('POST', { name })),
+  deleteIdentity: (id: string) => apiFetch<GatewayView>(`${BASE}/identities/${id}`, json('DELETE')),
+  createAssignment: (input: { principalClientId: string; role: string; resource: string }) => apiFetch<GatewayView>(`${BASE}/assignments`, json('POST', input)),
+  deleteAssignment: (id: string) => apiFetch<GatewayView>(`${BASE}/assignments/${id}`, json('DELETE')),
   logs: () => apiFetch<{ traffic: TrafficEntry[]; tokens: TokenEntry[] }>(`${BASE}/logs`),
   clearLogs: (kind: 'traffic' | 'tokens') => apiFetch<{ ok: boolean }>(`${BASE}/logs?kind=${kind}`, json('DELETE')),
   generate: (input: { appId: string; audience?: string; customClaims?: Record<string, unknown> }) => apiFetch<IssuedToken>(`${BASE}/token`, json('POST', input)),

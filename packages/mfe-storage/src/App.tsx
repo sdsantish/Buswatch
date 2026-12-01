@@ -10,6 +10,7 @@ import { ContainersPanel } from './components/ContainersPanel'
 import { HierarchyExplorer } from './components/HierarchyExplorer'
 import { BlobInspector } from './components/BlobInspector'
 import { UploadWorkbench } from './components/UploadWorkbench'
+import { RbacProxyView } from './components/RbacProxyView'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
 
@@ -46,7 +47,8 @@ function StorageModule(props: BuswatchRemoteProps) {
   const prefix = params.prefix !== undefined ? folderOf(params.prefix) : blob?.includes('/') ? blob.slice(0, blob.lastIndexOf('/') + 1) : ''
   const containerExists = !!container && !!containersQuery.data?.some((item) => item.name === container)
 
-  useBreadcrumb('storage', [container, ...prefix.split('/').filter(Boolean), blob ? blob.split('/').pop() : null])
+  const proxyOpen = params.view === 'proxy'
+  useBreadcrumb('storage', proxyOpen ? ['RBAC proxy'] : [container, ...prefix.split('/').filter(Boolean), blob ? blob.split('/').pop() : null])
 
   // Push del backend: refrescar solo lo afectado por la operación.
   useRealtimeEvent('storage:changed', (event) => {
@@ -104,9 +106,13 @@ function StorageModule(props: BuswatchRemoteProps) {
         onSelect={(name) => go({ container: name, prefix: '', blob: null })}
         onDeleted={(name) => name === container && props.navigate({}, { replace: true })}
         onOpenSettings={() => setSettingsOpen(true)}
+        proxyOpen={proxyOpen}
+        onOpenProxy={() => props.navigate({ view: 'proxy' })}
       />
 
-      {down ? (
+      {proxyOpen ? (
+        <RbacProxyView onClose={() => props.navigate({}, { replace: true })} />
+      ) : down ? (
         <main className="flex min-w-0 flex-1 items-center justify-center bg-base">
           <div className="w-[460px] space-y-3">
             <EmptyState icon={<Database size={18} />} title="Azurite is not reachable">
@@ -180,6 +186,10 @@ function StorageModule(props: BuswatchRemoteProps) {
           image: { label: 'Image' },
           composeFile: { label: 'docker-compose file', hint: 'Fallback when the Docker API is not reachable (e.g. Docker inside WSL).' },
           composeService: { label: 'Compose service' },
+          rbacProxyEnabled: { label: 'RBAC proxy', hint: 'HTTPS proxy for Blob and Queue that requires an Entra token and role assignments.' },
+          rbacProxyBlobPort: { label: 'RBAC proxy blob port' },
+          rbacProxyQueuePort: { label: 'RBAC proxy queue port' },
+          identityUrl: { label: 'Identity & Gateway URL', hint: 'Where the proxy reads the signing keys and role assignments.' },
         }}
       />
     </div>

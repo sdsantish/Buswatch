@@ -19,7 +19,7 @@ import { ResourcesPanel } from './components/ResourcesPanel'
 import { TokenWorkbench, TrafficInspector } from './components/Workbench'
 import './index.css'
 
-type Exportable = Pick<GatewayView, 'apps' | 'apis' | 'keys'>
+type Exportable = Pick<GatewayView, 'apps' | 'apis' | 'keys'> & Partial<Pick<GatewayView, 'identities' | 'assignments'>>
 
 export default function App(props: BuswatchRemoteProps) {
   const params = useRemoteParams(props)
@@ -41,7 +41,7 @@ export default function App(props: BuswatchRemoteProps) {
   const applyView = useCallback((next: GatewayView) => {
     setView(next)
     setError(null)
-    const exportable: Exportable = { apps: next.apps, apis: next.apis, keys: next.keys }
+    const exportable: Exportable = { apps: next.apps, apis: next.apis, keys: next.keys, identities: next.identities, assignments: next.assignments }
     writeStored(STATE_KEY, exportable)
   }, [])
 

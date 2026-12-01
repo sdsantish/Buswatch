@@ -168,3 +168,46 @@ export function containerNameError(name: string): string | undefined {
 
 /** Claves de metadata válidas en Azure: identificadores (letras, dígitos, _; no empiezan por dígito). */
 export const METADATA_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+export interface ProxyLogEntry {
+  id: string
+  at: string
+  service: 'blob' | 'queue'
+  method: string
+  path: string
+  principal?: string
+  resource: string
+  action: string
+  decision: 'allowed' | 'denied'
+  status: number
+  reason?: string
+  role?: string
+  durationMs: number
+}
+
+export interface ProxyEndpoint {
+  listening: boolean
+  error?: string
+  url: string
+}
+
+export interface RbacProxyStatus {
+  enabled: boolean
+  blob: ProxyEndpoint
+  queue: ProxyEndpoint
+  identityUrl: string
+  caPath: string
+  log: ProxyLogEntry[]
+}
+
+/** HTTPS RBAC proxy in front of Azurite: Entra token + role assignments from Identity & Gateway. */
+export const rbacProxyService = {
+  status: () => apiFetch<RbacProxyStatus>(`${base}/rbac-proxy`),
+  clearLog: () => apiFetch<{ ok: boolean }>(`${base}/rbac-proxy/log`, { method: 'DELETE' }),
+  caUrl: `${base}/rbac-proxy/ca.pem`,
+  /** Names of identities and app registrations, to show who called instead of a bare client_id. */
+  principals: async () => {
+    const state = await apiFetch<{ identities: Array<{ clientId: string; name: string }>; apps: Array<{ clientId: string; name: string }> }>('/api/gateway/state')
+    return Object.fromEntries([...state.identities, ...state.apps].map((item) => [item.clientId, item.name])) as Record<string, string>
+  },
+}

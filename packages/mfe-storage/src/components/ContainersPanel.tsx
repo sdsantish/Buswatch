@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Archive, Globe, Link, Plus, RefreshCw, Search, Settings2, Trash2, X } from 'lucide-react'
+import { Archive, Globe, Link, Plus, RefreshCw, Search, Settings2, ShieldCheck, Trash2, X } from 'lucide-react'
 import { copyText, toast } from '@buswatch/shared-sdk'
 import { ConfirmDialog, ErrorBanner, Highlight, Pill, SpinUpButton, StatusDot, cx } from '@buswatch/shared-sdk/ui'
 import { azuriteService, containerNameError, type ContainerSummary, type Health } from '../services/azuriteService'
@@ -15,6 +15,8 @@ export function ContainersPanel({
   onSelect,
   onDeleted,
   onOpenSettings,
+  proxyOpen,
+  onOpenProxy,
 }: {
   containers: ContainerSummary[]
   error?: string
@@ -25,6 +27,8 @@ export function ContainersPanel({
   onSelect: (name: string) => void
   onDeleted: (name: string) => void
   onOpenSettings: () => void
+  proxyOpen: boolean
+  onOpenProxy: () => void
 }) {
   const queryClient = useQueryClient()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -179,6 +183,16 @@ export function ContainersPanel({
           })
         )}
       </div>
+
+      <footer className="border-t border-line p-2">
+        <button
+          className={cx('btn btn-ghost h-8 w-full justify-start gap-2', proxyOpen && 'bg-raised text-fg')}
+          onClick={onOpenProxy}
+          title="HTTPS proxy that requires an Entra token and role assignments (Blob and Queue)"
+        >
+          <ShieldCheck size={13} className="text-ok" /> RBAC proxy
+        </button>
+      </footer>
 
       {health?.status === 'down' && (
         <footer className="border-t border-line p-3">

@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Copy, KeyRound, Pencil, Plus, Power, RotateCcw, Settings2, Shield, Trash2, Waypoints, X } from 'lucide-react'
+import { Copy, Fingerprint, KeyRound, Pencil, Plus, Power, RotateCcw, Settings2, Shield, Trash2, Waypoints, X } from 'lucide-react'
 import { copyText, toast } from '@buswatch/shared-sdk'
 import { ConfirmDialog, Pill, cx } from '@buswatch/shared-sdk/ui'
 import { gatewayApi, splitList, type ApiInput, type ApiRoute, type GatewayView } from '../api'
+import { IdentityRow, RoleAssignments } from './Identities'
 
-type Pending = { kind: 'app' | 'api' | 'key'; id: string; name: string; action: 'delete' | 'rotate' }
+type Pending = { kind: 'app' | 'api' | 'key' | 'identity' | 'assignment'; id: string; name: string; action: 'delete' | 'rotate' }
 
 function Header({ icon, title, count, onAdd, addLabel }: { icon: ReactNode; title: string; count: number; onAdd: () => void; addLabel: string }) {
   return (
@@ -35,7 +36,7 @@ function CopyChip({ label, value, secret, url }: { label: string; value: string;
 }
 
 export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: GatewayView; onChange: (next: GatewayView) => void; onOpenSettings: () => void }) {
-  const [form, setForm] = useState<'app' | 'key' | { api: ApiRoute | null } | null>(null)
+  const [form, setForm] = useState<'app' | 'key' | 'identity' | { api: ApiRoute | null } | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -59,9 +60,32 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
     const ok =
       action === 'rotate'
         ? await run(() => gatewayApi.rotateSecret(id), `New client secret for ${name}`)
-        : await run(() => (kind === 'app' ? gatewayApi.deleteApp(id) : kind === 'api' ? gatewayApi.deleteApi(id) : gatewayApi.deleteKey(id)), `${name} deleted`)
+        : await run(
+            () =>
+              kind === 'app'
+                ? gatewayApi.deleteApp(id)
+                : kind === 'api'
+                  ? gatewayApi.deleteApi(id)
+                  : kind === 'identity'
+                    ? gatewayApi.deleteIdentity(id)
+                    : kind === 'assignment'
+                      ? gatewayApi.deleteAssignment(id)
+                      : gatewayApi.deleteKey(id),
+            kind === 'assignment' ? `${name} removed` : `${name} deleted`,
+          )
     if (ok) setPending(null)
   }
+
+  const assignments = (principalClientId: string) =>
+    view && (
+      <RoleAssignments
+        view={view}
+        principalClientId={principalClientId}
+        busy={busy}
+        onAdd={(input) => run(() => gatewayApi.createAssignment(input), `${input.role} assigned on ${input.resource === '*' ? 'the account' : input.resource}`)}
+        onRemove={(item) => setPending({ kind: 'assignment', id: item.id, name: `${item.role} on ${item.resource === '*' ? 'the account' : item.resource}`, action: 'delete' })}
+      />
+    )
 
   return (
     <aside className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface">
@@ -81,6 +105,7 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
               <CopyChip url label="discovery" value={view.endpoints.discovery} />
               <CopyChip url label="jwks" value={view.endpoints.jwks} />
               <CopyChip url label="apim" value={view.endpoints.apim} />
+              <CopyChip url label="msi" value={view.endpoints.msi} />
             </div>
             <p className="font-mono text-[10px] text-faint" title={view.kid}>RS256 · kid {view.kid.slice(0, 12)}…</p>
           </>
@@ -115,7 +140,21 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
                 {app.scopes.map((scope) => <Pill key={`s-${scope}`} title="Delegated scope (scp claim)">{scope}</Pill>)}
               </div>
             )}
+            {assignments(app.clientId)}
           </div>
+        ))}
+      </section>
+
+      <section className="border-b border-line p-3">
+        <Header icon={<Fingerprint size={12} className="text-faint" />} title="Managed identities" count={view?.identities.length ?? 0} onAdd={() => setForm('identity')} addLabel="New user-assigned identity" />
+        {form === 'identity' && <IdentityForm busy={busy} onCancel={() => setForm(null)} onSubmit={async (name) => (await run(() => gatewayApi.createIdentity(name), `${name} created`)) && setForm(null)} />}
+        {view?.identities.length === 0 && form !== 'identity' && (
+          <p className="text-[11px] text-faint">No identities. Create one, give it Storage roles and use its client_id with ManagedIdentityCredential, as in Azure.</p>
+        )}
+        {view?.identities.map((identity) => (
+          <IdentityRow key={identity.id} view={view} identity={identity} onDelete={() => setPending({ kind: 'identity', id: identity.id, name: identity.name, action: 'delete' })}>
+            {assignments(identity.clientId)}
+          </IdentityRow>
         ))}
       </section>
 
@@ -190,15 +229,17 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
 
       <ConfirmDialog
         open={pending !== null}
-        title={pending?.action === 'rotate' ? 'Rotate client secret' : 'Delete'}
-        confirmLabel={pending?.action === 'rotate' ? 'Rotate' : 'Delete'}
+        title={pending?.action === 'rotate' ? 'Rotate client secret' : pending?.kind === 'assignment' ? 'Remove role assignment' : 'Delete'}
+        confirmLabel={pending?.action === 'rotate' ? 'Rotate' : pending?.kind === 'assignment' ? 'Remove' : 'Delete'}
         busy={busy}
         onCancel={() => setPending(null)}
         onConfirm={() => void confirm()}
       >
         {pending?.action === 'rotate'
           ? `${pending.name} gets a new client_secret; the current one stops working immediately. Tokens already issued stay valid until they expire.`
-          : `Delete ${pending?.name}? Callers that depend on it start failing right away.`}
+          : pending?.kind === 'assignment'
+            ? `Remove ${pending.name}? Requests that rely on it get 403 within two seconds.`
+            : `Delete ${pending?.name}? Callers that depend on it start failing right away.`}
       </ConfirmDialog>
     </aside>
   )
@@ -242,6 +283,16 @@ function AppForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (input
       <input className="input font-mono" placeholder="App roles: Payments.Write, Admin" value={roles} onChange={(event) => setRoles(event.target.value)} spellCheck={false} />
       <input className="input font-mono" placeholder="Scopes: payments.read" value={scopes} onChange={(event) => setScopes(event.target.value)} spellCheck={false} />
       <p className="text-[10px] text-faint">client_id and client_secret are generated by the server.</p>
+    </FormShell>
+  )
+}
+
+function IdentityForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState('')
+  return (
+    <FormShell title="New user-assigned identity" busy={busy} disabled={!name.trim()} submitLabel="Create" onCancel={onCancel} onSubmit={() => onSubmit(name.trim())}>
+      <input className="input" placeholder="Name: uami-analytics-landing" value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+      <p className="text-[10px] text-faint">client_id and principal_id are generated by the server. Apps get tokens from the msi endpoint.</p>
     </FormShell>
   )
 }
