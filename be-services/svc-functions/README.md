@@ -11,11 +11,15 @@ Proxy to the admin API of local Azure Functions hosts. Calls leave the backend, 
 | POST | `/api/functions/host/start-container` | `{ containerName }` (Docker) |
 | GET, POST | `/api/functions/apps` | Local Function Apps by folder (registry saved in `.buswatch-data/functions-apps.config.json`) |
 | POST | `/api/functions/apps/detect` | `{ path }` → runtime and name, without registering |
-| PUT, DELETE | `/api/functions/apps/:id` | Name, port and extra env; delete also stops it |
+| PUT, DELETE | `/api/functions/apps/:id` | Name, port and env overrides; delete also stops it |
 | POST | `/api/functions/apps/:id/{start,stop,restart}` | `{ build? }`. Build: Maven `mavenBuildCommand` (default `mvn package azure-functions:package -DskipTests`, so the staging exists even when the pom doesn't bind the plugin) or npm. Then `func start --port`. State is pushed as `functions:app`, logs as `functions:log`. |
 | GET | `/api/functions/apps/:id/logs` | Last `logLines` lines of the current run |
+| GET | `/api/functions/apps/:id/settings` | Effective variables with their source, plus `base` (without the overrides) |
+| GET | `/api/functions/keyvault/secrets` | Key Vault secret names, for `@Microsoft.KeyVault(...)` references |
 | GET/POST/DELETE | `/api/functions/config` | hot config: `requestTimeoutMs`, `statusPollMs`, `mavenBuildCommand`, `funcCommand`, `startTimeoutMs`, `logLines` |
 
 The host list is client state (workspace), so these routes take the host in the body.
+
+Every variable is passed to `func start` as a process variable, in this order of precedence (lowest first): Buswatch defaults, identity and local CA, the project's `local.settings.json`, then the overrides. Core Tools skips `local.settings.json` keys that are already in the environment, so this order is the one that applies. Edits to the project's `local.settings.json` also apply without rebuilding the Maven staging copy. Key Vault references are resolved through `vaultUrl` (hot config); one that can't be resolved is passed as its literal text, as App Service does.
 
 Local apps run only when the backend runs on the host: inside Docker it can't reach your projects, Maven or Core Tools, and the API says so. The processes are stopped when the backend stops.

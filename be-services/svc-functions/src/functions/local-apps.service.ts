@@ -8,6 +8,7 @@ import { ConfigStore, RealtimeService } from '@buswatch/shared-backend';
 import { FunctionsAdminService } from './functions-admin.service.js';
 import { FunctionsConfigService } from './functions.config.js';
 import { identityEnvironment } from './app-identity.js';
+import { effectiveSettings, readLocalSettings, resolveKeyVault, type EffectiveSetting } from './app-settings.js';
 
 export type LocalRuntime = 'java-maven' | 'node' | 'dotnet' | 'python' | 'other';
 export type LocalStatus = 'stopped' | 'building' | 'starting' | 'running' | 'crashed';
@@ -19,7 +20,7 @@ export interface LocalApp {
   path: string;
   runtime: LocalRuntime;
   port: number;
-  /** Variables extra para el host (pisan las por defecto; local.settings.json sigue aplicando). */
+  /** Overrides set in Buswatch: they win over local.settings.json and the Buswatch defaults. */
   env: Record<string, string>;
   createdAt: string;
 }
@@ -255,14 +256,32 @@ export class LocalAppsService implements OnModuleInit, OnModuleDestroy {
     return candidates[0];
   }
 
-  private async environment(app: LocalApp): Promise<NodeJS.ProcessEnv> {
+  /** Layers of the host's variables: Buswatch defaults < identity / local CA < local.settings.json < overrides. */
+  async settings(id: string): Promise<{ localSettings: { path: string; exists: boolean; error?: string }; settings: EffectiveSetting[]; base: EffectiveSetting[]; notes: string[] }> {
+    const app = this.find(id);
+    const local = readLocalSettings(app.path);
     const defaults: Record<string, string> = { AzureWebJobsStorage: 'UseDevelopmentStorage=true' };
     const worker = WORKER_RUNTIME[app.runtime];
     if (worker) defaults.FUNCTIONS_WORKER_RUNTIME = worker;
-    // Managed identity (local /msi/token) and trust in the local CA of the Storage RBAC proxy; the app's own env wins.
-    const identity = await identityEnvironment(this.hot.config.identityUrl, app.runtime, { ...process.env, ...app.env });
-    for (const note of identity.notes) this.log(app, `[buswatch] ${note}`);
-    return { ...process.env, ...defaults, ...identity.env, ...app.env, FORCE_COLOR: '0' };
+    // Managed identity (local /msi/token) and trust in the local CA of the Storage RBAC proxy.
+    const identity = await identityEnvironment(this.hot.config.identityUrl, app.runtime, { ...process.env, ...local.values, ...app.env });
+    return {
+      localSettings: { path: local.path, exists: local.exists, error: local.error },
+      settings: effectiveSettings({ default: defaults, identity: identity.env, 'local.settings': local.values, override: app.env }),
+      // Without the overrides: what each variable falls back to when its override is removed.
+      base: effectiveSettings({ default: defaults, identity: identity.env, 'local.settings': local.values, override: {} }),
+      notes: [...(local.error ? [local.error] : []), ...identity.notes],
+    };
+  }
+
+  private async environment(app: LocalApp): Promise<NodeJS.ProcessEnv> {
+    const { settings, notes, localSettings } = await this.settings(app.id);
+    const resolved = await resolveKeyVault(settings, this.hot.config.vaultUrl);
+    for (const note of [...notes, ...resolved.notes]) this.log(app, `[buswatch] ${note}`);
+    const count = (source: string) => settings.filter((item) => item.source === source).length;
+    this.log(app, `[buswatch] ${settings.length} variables: ${count('local.settings')} from ${localSettings.exists ? 'local.settings.json' : 'local.settings.json (missing)'}, ${count('override')} overrides, ${count('default') + count('identity')} from Buswatch`);
+    // Every variable goes to the process: Core Tools skips local.settings.json keys already in the environment.
+    return { ...process.env, ...resolved.env, FORCE_COLOR: '0' };
   }
 
   async start(id: string, options: { build?: boolean } = {}): Promise<LocalAppState> {

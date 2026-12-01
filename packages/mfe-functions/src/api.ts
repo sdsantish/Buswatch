@@ -130,6 +130,25 @@ export interface LocalApp {
   hasLocalSettings: boolean
 }
 
+export type SettingSource = 'default' | 'identity' | 'local.settings' | 'override'
+
+export interface EffectiveSetting {
+  name: string
+  value: string
+  source: SettingSource
+  /** Sources this value hides. */
+  shadows: SettingSource[]
+  keyVault?: { secret: string; version?: string }
+}
+
+export interface AppSettingsView {
+  localSettings: { path: string; exists: boolean; error?: string }
+  settings: EffectiveSetting[]
+  /** Effective values without the Buswatch overrides. */
+  base: EffectiveSetting[]
+  notes: string[]
+}
+
 const LOCAL = '/api/functions/apps'
 
 export const localAppsApi = {
@@ -142,6 +161,8 @@ export const localAppsApi = {
   stop: (id: string) => apiFetch<LocalApp>(`${LOCAL}/${id}/stop`, { method: 'POST' }),
   restart: (id: string, build = false) => apiFetch<LocalApp>(`${LOCAL}/${id}/restart`, { method: 'POST', body: JSON.stringify({ build }) }),
   logs: (id: string) => apiFetch<{ lines: string[] }>(`${LOCAL}/${id}/logs`),
+  settings: (id: string) => apiFetch<AppSettingsView>(`${LOCAL}/${id}/settings`),
+  secrets: () => apiFetch<string[]>('/api/functions/keyvault/secrets'),
 }
 
 /** Una app local se presenta como host (id app:<id>) para reutilizar funciones, Trigger now y el runner. */

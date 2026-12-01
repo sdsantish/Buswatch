@@ -45,6 +45,10 @@ export class FunctionsConfigDto {
   /** Identity & Gateway base URL: local Function Apps get IDENTITY_ENDPOINT=<identityUrl>/msi/token. */
   @IsUrl({ require_tld: false, require_protocol: true })
   identityUrl!: string;
+
+  /** Key Vault (svc-vault) that resolves @Microsoft.KeyVault(...) references in the apps' settings. */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  vaultUrl!: string;
 }
 
 export type FunctionsConfig = InstanceType<typeof FunctionsConfigDto>;
@@ -64,6 +68,7 @@ export class FunctionsConfigService extends HotConfigService<FunctionsConfig> {
       startTimeoutMs: Number(process.env.FUNCTIONS_START_TIMEOUT_MS ?? 180_000),
       logLines: Number(process.env.FUNCTIONS_LOG_LINES ?? 2000),
       identityUrl: process.env.FUNCTIONS_IDENTITY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
+      vaultUrl: process.env.FUNCTIONS_VAULT_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
     };
   }
 

@@ -3,6 +3,7 @@ import { DockerOrchestratorService } from '@buswatch/shared-backend';
 import { FunctionsAdminService } from './functions-admin.service.js';
 import { CreateLocalAppDto, DetectPathDto, FunctionHostDto, InvokeAdminDto, InvokeHttpDto, StartContainerDto, StartLocalAppDto, UpdateLocalAppDto } from './functions.dto.js';
 import { LocalAppsService } from './local-apps.service.js';
+import { FunctionsConfigService } from './functions.config.js';
 
 /** Los hosts viajan en el cuerpo: la lista vive en el workspace de la UI (buswatch-workspace.json). */
 @Controller('api/functions')
@@ -11,6 +12,7 @@ export class FunctionsController {
     private readonly admin: FunctionsAdminService,
     private readonly docker: DockerOrchestratorService,
     private readonly local: LocalAppsService,
+    private readonly hot: FunctionsConfigService,
   ) {}
 
   @Post('host/status')
@@ -98,6 +100,22 @@ export class FunctionsController {
   @HttpCode(200)
   restartApp(@Param('id', ParseUUIDPipe) id: string, @Body() body: StartLocalAppDto) {
     return this.local.restart(id, body);
+  }
+
+  /** Effective host variables with their source (Buswatch defaults, identity, local.settings.json, overrides). */
+  @Get('apps/:id/settings')
+  appSettings(@Param('id', ParseUUIDPipe) id: string) {
+    return this.local.settings(id);
+  }
+
+  /** Key Vault secret names, for @Microsoft.KeyVault(SecretName=...) references. */
+  @Get('keyvault/secrets')
+  async keyVaultSecrets() {
+    const base = this.hot.config.vaultUrl.replace(/\/+$/, '');
+    const response = await fetch(`${base}/kv/secrets`, { signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+    if (!response?.ok) return [];
+    const body = (await response.json()) as { value: Array<{ id: string }> };
+    return body.value.map((item) => decodeURIComponent(item.id.split('/kv/secrets/')[1] ?? '')).filter(Boolean);
   }
 
   @Get('apps/:id/logs')

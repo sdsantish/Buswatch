@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Copy, FolderOpen, Hammer, Play, Plus, RotateCcw, ScrollText, Search, Square, Trash2, X } from 'lucide-react'
+import { Braces, Copy, FolderOpen, Hammer, Play, Plus, RotateCcw, ScrollText, Search, Square, Trash2, X } from 'lucide-react'
 import { copyText, formatRelative, toast, useNow } from '@buswatch/shared-sdk'
 import { ConfirmDialog, EmptyState, Highlight, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { EnvDialog } from './EnvDialog'
 import { LOCAL_PREFIX, RUNTIME_LABEL, STATUS_TONE, localAppsApi, type LocalApp, type LocalRuntime } from '../api'
 
 const BUSY = new Set(['building', 'starting', 'running'])
@@ -18,8 +19,15 @@ async function act(label: string, task: () => Promise<unknown>) {
 export function LocalAppActions({ app, compact = false }: { app: LocalApp; compact?: boolean }) {
   const active = BUSY.has(app.status)
   const button = compact ? 'icon-btn h-6 w-6' : 'btn h-7 px-2'
+  const [envOpen, setEnvOpen] = useState(false)
+  const overrides = Object.keys(app.env).length
   return (
     <span className="flex shrink-0 items-center gap-1">
+      <button className={button} onClick={() => setEnvOpen(true)} title="Environment variables (local.settings.json, overrides, Key Vault references)" aria-label={`Environment variables of ${app.name}`}>
+        <Braces size={12} />
+        {!compact && (overrides ? `Variables · ${overrides}` : 'Variables')}
+      </button>
+      {envOpen && <EnvDialog app={app} onClose={() => setEnvOpen(false)} />}
       {!active && (
         <button className={cx(button, !compact && 'btn-primary')} onClick={() => void act('start', () => localAppsApi.start(app.id))} title="Start (builds only if there is no build yet)" aria-label={`Start ${app.name}`}>
           <Play size={12} />
@@ -233,7 +241,7 @@ export function LocalAppView({ app, lines, onShowFunctions }: { app: LocalApp; l
         </p>
         <p className="truncate font-mono text-[10px] text-faint" title={app.scriptRoot ?? app.path}>
           {app.scriptRoot ?? app.path}
-          {!app.hasLocalSettings && <span className="text-warn"> · no local.settings.json: Buswatch sets FUNCTIONS_WORKER_RUNTIME and AzureWebJobsStorage=UseDevelopmentStorage=true</span>}
+          {!app.hasLocalSettings && <span className="text-warn"> · no local.settings.json: Buswatch sets FUNCTIONS_WORKER_RUNTIME and AzureWebJobsStorage=UseDevelopmentStorage=true (see Variables)</span>}
         </p>
       </header>
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">

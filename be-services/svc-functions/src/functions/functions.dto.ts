@@ -1,4 +1,32 @@
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  Validate,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
+} from 'class-validator';
+
+@ValidatorConstraint({ name: 'appSettings' })
+class AppSettingsConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const entries = Object.entries(value as Record<string, unknown>);
+    return entries.length <= 500 && entries.every(([key, item]) => /^[A-Za-z_][A-Za-z0-9_.:-]{0,255}$/.test(key) && typeof item === 'string' && item.length <= 32_768);
+  }
+
+  defaultMessage() {
+    return 'env must map names (letters, digits, "_", ".", ":", "-") to string values';
+  }
+}
 
 /** Host de Functions al que se habla (la UI guarda la lista en el workspace). */
 export class FunctionHostDto {
@@ -79,6 +107,7 @@ export class CreateLocalAppDto {
 
   @IsOptional()
   @IsObject()
+  @Validate(AppSettingsConstraint)
   env?: Record<string, string>;
 }
 
@@ -96,6 +125,7 @@ export class UpdateLocalAppDto {
 
   @IsOptional()
   @IsObject()
+  @Validate(AppSettingsConstraint)
   env?: Record<string, string>;
 }
 
