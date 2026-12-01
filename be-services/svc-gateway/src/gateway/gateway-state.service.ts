@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ConfigStore, RealtimeService } from '@buswatch/shared-backend';
-import type { CreateAppDto, ImportStateDto, UpsertApiDto } from './gateway.dto.js';
+import type { CreateAppDto, CreateAssignmentDto, ImportStateDto, UpsertApiDto } from './gateway.dto.js';
+import { ROLE_DEFINITIONS } from './rbac.js';
 
 export interface AppRegistration {
   id: string;
@@ -38,10 +39,31 @@ export interface SubscriptionKey {
   useCount?: number;
 }
 
+/** User-assigned managed identity: what apps get with ManagedIdentityCredential + clientId. */
+export interface ManagedIdentity {
+  id: string;
+  name: string;
+  clientId: string;
+  /** principalId (object id): the oid claim of its tokens. */
+  principalId: string;
+  createdAt: string;
+}
+
+/** Role assignment on a data-plane scope: principal (clientId of an identity or app) + role + resource ('*' = account). */
+export interface RoleAssignment {
+  id: string;
+  principalClientId: string;
+  role: string;
+  resource: string;
+  createdAt: string;
+}
+
 export interface GatewayState {
   apps: AppRegistration[];
   apis: ApiRoute[];
   keys: SubscriptionKey[];
+  identities: ManagedIdentity[];
+  assignments: RoleAssignment[];
 }
 
 /** Archivo .buswatch-data/gateway-state.config.json (escritura atómica de ConfigStore). */
@@ -51,7 +73,7 @@ const STATE_FILE = 'gateway-state';
 @Injectable()
 export class GatewayStateService implements OnModuleInit {
   private readonly logger = new Logger(GatewayStateService.name);
-  private state: GatewayState = { apps: [], apis: [], keys: [] };
+  private state: GatewayState = { apps: [], apis: [], keys: [], identities: [], assignments: [] };
   private saving: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -61,8 +83,9 @@ export class GatewayStateService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     const saved = await this.store.read<GatewayState>(STATE_FILE);
-    this.state = { apps: saved?.value.apps ?? [], apis: saved?.value.apis ?? [], keys: saved?.value.keys ?? [] };
-    this.logger.log(`${this.state.apps.length} app(s), ${this.state.apis.length} API(s), ${this.state.keys.length} key(s)`);
+    const value = saved?.value;
+    this.state = { apps: value?.apps ?? [], apis: value?.apis ?? [], keys: value?.keys ?? [], identities: value?.identities ?? [], assignments: value?.assignments ?? [] };
+    this.logger.log(`${this.state.apps.length} app(s), ${this.state.identities.length} identity(ies), ${this.state.assignments.length} role assignment(s), ${this.state.apis.length} API(s), ${this.state.keys.length} key(s)`);
   }
 
   get(): GatewayState {
@@ -97,8 +120,8 @@ export class GatewayStateService implements OnModuleInit {
   }
 
   deleteApp(id: string): Promise<GatewayState> {
-    this.findApp(id);
-    return this.commit({ ...this.state, apps: this.state.apps.filter((app) => app.id !== id) });
+    const { clientId } = this.findApp(id);
+    return this.commit({ ...this.state, apps: this.state.apps.filter((app) => app.id !== id), assignments: this.state.assignments.filter((item) => item.principalClientId !== clientId) });
   }
 
   findApp(id: string): AppRegistration {
@@ -171,6 +194,49 @@ export class GatewayStateService implements OnModuleInit {
     void this.commit({ ...this.state, keys: this.state.keys.map((key) => (key.id === id ? { ...key, lastUsedAt: at, useCount: (key.useCount ?? 0) + 1 } : key)) }, false);
   }
 
+  createIdentity(name: string): Promise<GatewayState> {
+    const identity: ManagedIdentity = { id: randomUUID(), name: name.trim(), clientId: randomUUID(), principalId: randomUUID(), createdAt: new Date().toISOString() };
+    return this.commit({ ...this.state, identities: [...this.state.identities, identity] });
+  }
+
+  deleteIdentity(id: string): Promise<GatewayState> {
+    const identity = this.state.identities.find((item) => item.id === id);
+    if (!identity) throw new NotFoundException(`Managed identity ${id} not found`);
+    return this.commit({
+      ...this.state,
+      identities: this.state.identities.filter((item) => item.id !== id),
+      assignments: this.state.assignments.filter((item) => item.principalClientId !== identity.clientId),
+    });
+  }
+
+  identityByClientId(clientId: string): ManagedIdentity | undefined {
+    return this.state.identities.find((item) => item.clientId === clientId);
+  }
+
+  createAssignment(dto: CreateAssignmentDto): Promise<GatewayState> {
+    const known = this.identityByClientId(dto.principalClientId) ?? this.appByClientId(dto.principalClientId);
+    if (!known) throw new NotFoundException(`No managed identity or app registration has clientId ${dto.principalClientId}`);
+    const resource = dto.resource.trim();
+    if (this.state.assignments.some((item) => item.principalClientId === dto.principalClientId && item.role === dto.role && item.resource === resource)) {
+      throw new ConflictException(`${known.name} already has ${dto.role} on ${resource === '*' ? 'the account' : resource}`);
+    }
+    const assignment: RoleAssignment = { id: randomUUID(), principalClientId: dto.principalClientId, role: dto.role, resource, createdAt: new Date().toISOString() };
+    return this.commit({ ...this.state, assignments: [...this.state.assignments, assignment] });
+  }
+
+  deleteAssignment(id: string): Promise<GatewayState> {
+    if (!this.state.assignments.some((item) => item.id === id)) throw new NotFoundException(`Role assignment ${id} not found`);
+    return this.commit({ ...this.state, assignments: this.state.assignments.filter((item) => item.id !== id) });
+  }
+
+  /** Effective grants for the Storage proxy: one entry per assignment with the role's service and actions. */
+  grants() {
+    return this.state.assignments.flatMap((item) => {
+      const definition = ROLE_DEFINITIONS[item.role];
+      return definition ? [{ principalClientId: item.principalClientId, role: item.role, service: definition.service, resource: item.resource, actions: definition.actions }] : [];
+    });
+  }
+
   replace(dto: ImportStateDto): Promise<GatewayState> {
     const prefixes = new Set<string>();
     for (const api of dto.apis) {
@@ -181,6 +247,8 @@ export class GatewayStateService implements OnModuleInit {
       apps: dto.apps.map((app) => ({ ...app, roles: unique(app.roles), scopes: unique(app.scopes) })),
       apis: dto.apis.map((api) => ({ ...api, targetUrl: api.targetUrl.replace(/\/+$/, ''), requiredScopes: unique(api.requiredScopes), removeHeaders: unique(api.removeHeaders) })),
       keys: dto.keys,
+      identities: dto.identities ?? [],
+      assignments: dto.assignments ?? [],
     });
   }
 }

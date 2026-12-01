@@ -6,6 +6,8 @@ import {
   type ValidatorConstraintInterface,
   IsArray,
   IsBoolean,
+  IsIn,
+  IsUUID,
   IsInt,
   IsObject,
   IsOptional,
@@ -18,8 +20,29 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { RESOURCE_NAME, ROLE_NAMES } from './rbac.js';
 
 const CLAIM_VALUE = /^[A-Za-z0-9._:/\-]+$/;
+
+export class CreateIdentityDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  name!: string;
+}
+
+export class CreateAssignmentDto {
+  @IsUUID()
+  principalClientId!: string;
+
+  @IsIn(ROLE_NAMES, { message: `role must be one of: ${ROLE_NAMES.join(', ')}` })
+  role!: string;
+
+  /** '*' = the whole account, otherwise a container or queue name. */
+  @IsString()
+  @Matches(RESOURCE_NAME, { message: 'resource must be * or a container / queue name (lowercase letters, digits and -)' })
+  resource!: string;
+}
 
 export class CreateAppDto {
   @IsString()
@@ -158,6 +181,28 @@ class ImportApiDto extends UpsertApiDto {
   createdAt!: string;
 }
 
+class ImportIdentityDto extends CreateIdentityDto {
+  @IsString()
+  id!: string;
+
+  @IsUUID()
+  clientId!: string;
+
+  @IsUUID()
+  principalId!: string;
+
+  @IsString()
+  createdAt!: string;
+}
+
+class ImportAssignmentDto extends CreateAssignmentDto {
+  @IsString()
+  id!: string;
+
+  @IsString()
+  createdAt!: string;
+}
+
 class ImportKeyDto extends CreateKeyDto {
   @IsString()
   id!: string;
@@ -197,4 +242,16 @@ export class ImportStateDto {
   @ValidateNested({ each: true })
   @Type(() => ImportKeyDto)
   keys!: ImportKeyDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ImportIdentityDto)
+  identities?: ImportIdentityDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ImportAssignmentDto)
+  assignments?: ImportAssignmentDto[];
 }

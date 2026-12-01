@@ -17,6 +17,7 @@ const NATIVE = [
   ['~ ^/(v2|v2\\.1|ai|live)/', 'telemetry'],
   ['/entra/', 'gateway'],
   ['/apim/', 'gateway'],
+  ['/msi/', 'gateway'],
   ['/kv/', 'vault'],
   ['/appconfig/', 'vault'],
   ['/mock/', 'sandbox'],

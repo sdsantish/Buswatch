@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { requestBase } from './entra.controller.js';
 import { EntraService } from './entra.service.js';
-import { CreateAppDto, CreateKeyDto, GenerateTokenDto, ImportStateDto, InspectTokenDto, UpdateKeyDto, UpsertApiDto } from './gateway.dto.js';
+import { CreateAppDto, CreateAssignmentDto, CreateIdentityDto, CreateKeyDto, GenerateTokenDto, ImportStateDto, InspectTokenDto, UpdateKeyDto, UpsertApiDto } from './gateway.dto.js';
 import { GatewayLogService } from './gateway-log.service.js';
 import { GatewayStateService } from './gateway-state.service.js';
+import { GatewayConfigService } from './gateway.config.js';
+import { ROLE_DEFINITIONS } from './rbac.js';
 
 /** Administración del gateway local: estado, logs, generador e inspector de tokens. */
 @Controller('api/gateway')
@@ -14,10 +16,11 @@ export class GatewayAdminController {
     private readonly state: GatewayStateService,
     private readonly entra: EntraService,
     private readonly log: GatewayLogService,
+    private readonly hot: GatewayConfigService,
   ) {}
 
   private view(req: Request) {
-    return { ...this.state.get(), endpoints: this.entra.endpoints(requestBase(req)), kid: this.entra.kid };
+    return { ...this.state.get(), endpoints: this.entra.endpoints(requestBase(req)), kid: this.entra.kid, identityHeader: this.hot.config.identityHeader, roleDefinitions: ROLE_DEFINITIONS };
   }
 
   @Get('state')
@@ -49,6 +52,36 @@ export class GatewayAdminController {
   async deleteApp(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     await this.state.deleteApp(id);
     return this.view(req);
+  }
+
+  @Post('identities')
+  async createIdentity(@Body() dto: CreateIdentityDto, @Req() req: Request) {
+    await this.state.createIdentity(dto.name);
+    return this.view(req);
+  }
+
+  @Delete('identities/:id')
+  async deleteIdentity(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    await this.state.deleteIdentity(id);
+    return this.view(req);
+  }
+
+  @Post('assignments')
+  async createAssignment(@Body() dto: CreateAssignmentDto, @Req() req: Request) {
+    await this.state.createAssignment(dto);
+    return this.view(req);
+  }
+
+  @Delete('assignments/:id')
+  async deleteAssignment(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    await this.state.deleteAssignment(id);
+    return this.view(req);
+  }
+
+  /** Effective grants (role → actions per resource) read by the Storage RBAC proxy. */
+  @Get('rbac/grants')
+  grants() {
+    return { tenantId: this.hot.config.tenantId, grants: this.state.grants() };
   }
 
   @Post('apis')

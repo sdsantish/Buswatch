@@ -7,10 +7,11 @@ import { GatewayConfigService } from './gateway.config.js';
 import { GatewayAdminController } from './gateway.controller.js';
 import { GatewayLogService } from './gateway-log.service.js';
 import { GatewayStateService } from './gateway-state.service.js';
+import { MsiController } from './msi.controller.js';
 
-/** Entra ID local (/entra/{tenant}/...), APIM local (/apim/{prefix}/...) y su administración (/api/gateway/*). */
+/** Entra ID local (/entra/{tenant}/...), managed identity (/msi/token), APIM local (/apim/{prefix}/...) y su administración (/api/gateway/*). */
 @Module({
-  controllers: [EntraController, ApimController, GatewayAdminController, createConfigController('api/gateway', GatewayConfigService)],
+  controllers: [EntraController, MsiController, ApimController, GatewayAdminController, createConfigController('api/gateway', GatewayConfigService)],
   providers: [GatewayConfigService, GatewayStateService, GatewayLogService, EntraService],
 })
 export class GatewayModule {}

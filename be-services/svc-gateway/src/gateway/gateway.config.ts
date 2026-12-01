@@ -23,6 +23,14 @@ export class GatewayConfigDto {
   @Max(300_000)
   proxyTimeoutMs!: number;
 
+  /**
+   * Value apps must send in X-IDENTITY-HEADER to the local managed identity endpoint (/msi/token).
+   * Buswatch sets it as IDENTITY_HEADER on the Function Apps it launches.
+   */
+  @IsString()
+  @Matches(/^[A-Za-z0-9._-]{8,128}$/, { message: 'identityHeader must be 8-128 letters, digits, . _ or -' })
+  identityHeader!: string;
+
   /** Entradas que guarda cada log (tráfico y tokens). */
   @IsInt()
   @Min(50)
@@ -43,6 +51,7 @@ export class GatewayConfigService extends HotConfigService<GatewayConfig> {
       tenantId: process.env.GATEWAY_TENANT_ID ?? 'buswatch-local',
       issuerBaseUrl: process.env.GATEWAY_ISSUER_BASE_URL ?? '',
       proxyTimeoutMs: Number(process.env.GATEWAY_PROXY_TIMEOUT_MS ?? 30_000),
+      identityHeader: process.env.GATEWAY_IDENTITY_HEADER || 'buswatch-local-identity',
       logLimit: Number(process.env.GATEWAY_LOG_LIMIT ?? 500),
     };
   }

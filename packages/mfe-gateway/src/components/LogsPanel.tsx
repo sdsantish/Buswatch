@@ -143,7 +143,7 @@ export function LogsPanel({
                   <span className="w-[86px] shrink-0 font-mono text-[10px] text-faint">{formatTimeMs(entry.at)}</span>
                   <span className="w-[140px] shrink-0 truncate font-mono text-[11px] text-muted" title={entry.clientId}>
                     {entry.appName ?? entry.clientId ?? '(no client_id)'}
-                    {entry.source === 'debugger' && <span className="text-ghost"> · debugger</span>}
+                    {entry.source !== 'endpoint' && <span className="text-ghost"> · {entry.source === 'msi' ? 'managed identity' : entry.source}</span>}
                   </span>
                   <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg" title={entry.error ?? entry.scope ?? entry.audience}>
                     {entry.error ? <span className="text-[#FCA5A5]">{entry.error}</span> : (entry.scope ?? entry.audience)}

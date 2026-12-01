@@ -15,7 +15,7 @@ import {
 } from 'jose';
 import { ConfigStore } from '@buswatch/shared-backend';
 import { GatewayConfigService } from './gateway.config.js';
-import type { AppRegistration } from './gateway-state.service.js';
+import type { AppRegistration, ManagedIdentity } from './gateway-state.service.js';
 
 /** .buswatch-data/gateway-keys.config.json: el par RSA sobrevive reinicios (los tokens emitidos siguen siendo válidos). */
 const KEY_FILE = 'gateway-keys';
@@ -91,6 +91,7 @@ export class EntraService implements OnModuleInit {
       jwks: `${base}/entra/${tenant}/discovery/v2.0/keys`,
       token: `${base}/entra/${tenant}/oauth2/v2.0/token`,
       apim: `${base}/apim`,
+      msi: `${base}/msi/token`,
     };
   }
 
@@ -148,6 +149,12 @@ export class EntraService implements OnModuleInit {
       .setExpirationTime(now + expiresIn)
       .sign(this.privateKey);
     return { token, expiresIn, expiresAt: new Date((now + expiresIn) * 1000).toISOString(), audience: options.audience, claims };
+  }
+
+  /** Managed identity token (App Service MSI protocol): aud = resource, appid = clientId, oid = principalId, 24 h. */
+  issueForIdentity(identity: ManagedIdentity, requestBase: string, resource: string): Promise<IssuedToken> {
+    const principal: AppRegistration = { id: identity.principalId, name: identity.name, clientId: identity.clientId, clientSecret: '', ttlMinutes: 1440, roles: [], scopes: [], createdAt: identity.createdAt };
+    return this.issue(principal, requestBase, { audience: resource, customClaims: { idtyp: 'app', xms_mirid: `/subscriptions/local/resourcegroups/buswatch/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${identity.name}` } });
   }
 
   /** Verificación para el APIM: firma con la clave local, exp/nbf, iss de este tenant y aud opcional. */

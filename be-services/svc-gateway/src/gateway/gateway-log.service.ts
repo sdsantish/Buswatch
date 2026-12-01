@@ -33,7 +33,7 @@ export interface TrafficEntry {
 export interface TokenEntry {
   id: string;
   at: string;
-  source: 'endpoint' | 'debugger';
+  source: 'endpoint' | 'debugger' | 'msi';
   grantType: string;
   clientId?: string;
   appName?: string;
