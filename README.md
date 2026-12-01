@@ -115,6 +115,25 @@ The backend (`:4000`) also exposes the emulated Azure surfaces, so local microse
 
 From a container, use `host.docker.internal:4000` (or `buswatch-backend:4000` inside `buswatch-net`). Then set the issuer or public base URL in that module's Settings.
 
+### Managed identities and Storage RBAC
+
+This works like Azure: the app uses `ManagedIdentityCredential` with a clientId and gets access only to what its roles allow. The code doesn't change.
+
+1. In **Identity & Gateway → Managed identities**, create a user-assigned identity. Then use **+ Storage role** to give it a role (for example *Storage Blob Data Contributor* on a container, or `*` for the whole account). App registrations can get roles too.
+2. Point the app's account URL at the HTTPS RBAC proxy: `https://localhost:10100/devstoreaccount1` (Blob) or `https://localhost:10101/devstoreaccount1` (Queue). Set the identity's client_id (for example `STORAGE_MI_CLIENT_ID`).
+3. Function Apps started from **Functions → Local apps** get `IDENTITY_ENDPOINT`, `IDENTITY_HEADER` and trust in the local CA automatically:
+   - Java gets `JAVA_TOOL_OPTIONS` with a truststore that holds the JDK cacerts plus the CA.
+   - Node gets `NODE_EXTRA_CA_CERTS`.
+   - For an app started elsewhere, copy the identity's environment from its row and trust `.buswatch-data/tls/ca.pem`.
+
+The proxy checks the token (local tenant, audience `https://storage.azure.com`) and the role on every request. It returns the same `401`/`403 AuthorizationPermissionMismatch` errors as Azure. Role changes apply within 2 seconds. **Storage → RBAC proxy** shows every call: who made it, the action it needed and the role that allowed or denied it.
+
+Why HTTPS: the Azure SDKs refuse to send bearer tokens over plain HTTP.
+
+The Buswatch UI and `UseDevelopmentStorage=true` still reach Azurite directly with the account key; only the proxy enforces roles.
+
+Service Bus roles are not enforced. Apps talk AMQP straight to the emulator, which only accepts SAS, so enforcing roles there would need an AMQP proxy.
+
 ## Build
 
 ```bash
