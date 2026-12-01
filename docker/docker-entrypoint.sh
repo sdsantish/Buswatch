@@ -11,7 +11,8 @@ mkdir -p "$DATA_DIR"
 if [ -z "$(ls -A "$DATA_DIR" 2>/dev/null)" ] && [ -d /seed ]; then
   for file in /seed/*.json; do
     [ -f "$file" ] || continue
-    cp "$file" "$DATA_DIR/"
+    # __BUSWATCH_SELF_URL__: cómo se llama a sí mismo el despliegue (backend único o borde del modo dividido).
+    sed "s#__BUSWATCH_SELF_URL__#${BUSWATCH_SELF_URL:-http://127.0.0.1:4000}#g" "$file" > "$DATA_DIR/$(basename "$file")"
     echo "[buswatch] seeded $(basename "$file")"
   done
 fi

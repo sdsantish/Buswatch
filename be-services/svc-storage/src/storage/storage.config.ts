@@ -34,6 +34,11 @@ export class StorageConfigDto {
 
   @IsString()
   composeService!: string;
+
+  /** Volumen de datos si Buswatch crea el contenedor (el mismo que usa docker-compose: AZURITE_VOLUME). */
+  @IsString()
+  @IsNotEmpty()
+  dataVolume!: string;
 }
 
 export type StorageConfig = InstanceType<typeof StorageConfigDto>;
@@ -54,6 +59,7 @@ export class StorageConfigService extends HotConfigService<StorageConfig> {
       image: process.env.AZURITE_IMAGE ?? 'mcr.microsoft.com/azure-storage/azurite:latest',
       composeFile: process.env.AZURITE_COMPOSE_FILE ?? resolve('../docker-compose.yml'),
       composeService: process.env.AZURITE_COMPOSE_SERVICE ?? 'buswatch-azurite',
+      dataVolume: process.env.AZURITE_VOLUME || 'buswatch_azurite-data',
     };
   }
 

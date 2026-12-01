@@ -1,15 +1,16 @@
-# Buswatch + emuladores de Azure en Docker.
+# Buswatch en local: emuladores de Azure + UN backend (:4000, todos los dominios) + UN frontend (:5173,
+# shell con los 9 módulos). Quien clona el repo solo necesita Docker:
 #
-#   docker compose up -d --build                 emuladores + backend (:4000) + web (:5173, shell con los 9 MFEs)
-#   docker compose up -d buswatch-azurite buswatch-servicebus buswatch-postgres
-#                                                solo emuladores (desarrollo con `pnpm dev` en el host)
-#   docker compose --profile federated up -d     + web federada (:8080): shell + 9 remotes independientes
-#   docker compose --profile remotes up -d       + cada MFE standalone en su puerto (5181–5189)
-#   docker compose --profile microservices up -d + cada svc-* en su puerto (4001–4009)
+#   docker compose up -d --build        (o `pnpm docker:up`)          → http://localhost:5173
 #
-# Variables: .env (o `--env-file .env.docker`; ver .env.docker.example). `pnpm docker:*` las aplica solo.
-# Los contenedores se ven entre sí por nombre en la red buswatch-net (buswatch-azurite, buswatch-servicebus,
-# buswatch-postgres, buswatch-backend). Las apps locales del host usan localhost y los puertos publicados.
+# Para desarrollar con hot reload en el host: `pnpm dev` (levanta solo los emuladores de este archivo y
+# corre back y front fuera de Docker).
+#
+# Despliegue dividido (cada svc-* y cada microfrontend en su contenedor) para otros ambientes:
+# docker-compose.split.yml, que se superpone a este archivo (`pnpm docker:split`).
+#
+# Variables opcionales: .env.docker (ver .env.docker.example). Los contenedores se ven por nombre en la
+# red buswatch-net (buswatch-azurite, buswatch-servicebus, buswatch-postgres, buswatch-backend).
 
 name: buswatch
 
@@ -23,12 +24,14 @@ x-backend: &backend
     # Service Bus: el emulador por la red interna; la topología, del mismo Config.json que monta el emulador.
     SERVICEBUS_CONNECTION_STRING: Endpoint=sb://buswatch-servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
     SERVICEBUS_HEALTH_URL: http://buswatch-servicebus:5300/health
+    SERVICEBUS_MANAGEMENT_CONNECTION_STRING: Endpoint=sb://buswatch-servicebus:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
     SERVICEBUS_CONFIG_PATH: /config/Config.json
     SERVICEBUS_COMPOSE_FILE: ""
     # Azurite: el backend por la red interna; el navegador por localhost (URLs SAS copiadas).
     AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://buswatch-azurite:10000/devstoreaccount1;
     AZURITE_PUBLIC_BLOB_ENDPOINT: http://127.0.0.1:10000/devstoreaccount1
     AZURITE_COMPOSE_FILE: ""
+    AZURITE_VOLUME: ${AZURITE_VOLUME:-buswatch_azurite-data}
     POSTGRES_HOST: buswatch-postgres
     POSTGRES_PORT: "5432"
     POSTGRES_USER: ${POSTGRES_USER:-buswatch}
@@ -36,6 +39,8 @@ x-backend: &backend
     POSTGRES_DB: ${POSTGRES_DB:-buswatch_local}
     # Los compose files del host no existen dentro del contenedor: los contenedores ya creados se arrancan por la API.
     BUSWATCH_COMPOSE_FILE: ""
+    # Despliegue dividido: el adaptador Redis comparte el Hub entre procesos (vacío = un solo proceso).
+    REDIS_URL: ${REDIS_URL:-}
     DOCKER_HOST: unix:///var/run/docker.sock
     BUSWATCH_CORS_ORIGINS: ${BUSWATCH_CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
   extra_hosts:
@@ -43,17 +48,9 @@ x-backend: &backend
     - "host.docker.internal:host-gateway"
   volumes:
     - buswatch-data:/data
-    - ${SERVICEBUS_CONFIG_FILE:-./config.example.json}:/config/Config.json:ro
+    - ${SERVICEBUS_CONFIG_FILE:-./config.example.json}:/config/Config.json
     # DockerOrchestratorService y el monitor de svc-infra: listar, arrancar y leer contenedores.
     - /var/run/docker.sock:/var/run/docker.sock
-  networks:
-    - buswatch-net
-  restart: unless-stopped
-
-x-remote: &remote
-  profiles: [remotes]
-  depends_on:
-    - buswatch-backend
   networks:
     - buswatch-net
   restart: unless-stopped
@@ -152,6 +149,7 @@ services:
     environment:
       <<: *backend-env
       BUSWATCH_APP: api-gateway
+      BUSWATCH_SELF_URL: http://127.0.0.1:4000
       PORT: "4000"
     ports:
       # API, WebSocket Hub y endpoints que llaman las apps: /v2/track, /entra, /apim, /mock, /kv, /appconfig.
@@ -181,147 +179,6 @@ services:
       - buswatch-net
     restart: unless-stopped
 
-  # ───────────── Perfil federated: shell + remotes como bundles independientes ─────────────
-
-  buswatch-web-federated:
-    profiles: [federated]
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.web
-      args:
-        MODE: federated
-    image: buswatch-web-federated:local
-    container_name: buswatch-web-federated
-    ports:
-      - "8080:80"
-    depends_on:
-      - buswatch-backend
-    networks:
-      - buswatch-net
-    restart: unless-stopped
-
-  # ───────────── Perfil remotes: cada microfrontend standalone (su remoteEntry.js con CORS) ─────────────
-
-  buswatch-mfe-service-bus:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-service-bus } }
-    container_name: buswatch-mfe-service-bus
-    ports: ["5181:80"]
-
-  buswatch-mfe-storage:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-storage } }
-    container_name: buswatch-mfe-storage
-    ports: ["5182:80"]
-
-  buswatch-mfe-functions:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-functions } }
-    container_name: buswatch-mfe-functions
-    ports: ["5183:80"]
-
-  buswatch-mfe-telemetry:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-telemetry } }
-    container_name: buswatch-mfe-telemetry
-    ports: ["5184:80"]
-
-  buswatch-mfe-gateway:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-gateway } }
-    container_name: buswatch-mfe-gateway
-    ports: ["5185:80"]
-
-  buswatch-mfe-vault:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-vault } }
-    container_name: buswatch-mfe-vault
-    ports: ["5186:80"]
-
-  buswatch-mfe-postgres:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-postgres } }
-    container_name: buswatch-mfe-postgres
-    ports: ["5187:80"]
-
-  buswatch-mfe-sandbox:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-sandbox } }
-    container_name: buswatch-mfe-sandbox
-    ports: ["5188:80"]
-
-  buswatch-mfe-infra:
-    <<: *remote
-    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-infra } }
-    container_name: buswatch-mfe-infra
-    ports: ["5189:80"]
-
-  # ───────────── Perfil microservices: cada svc-* como despliegue independiente ─────────────
-  # Misma imagen que el backend (todas las apps compiladas); BUSWATCH_APP elige cuál corre.
-
-  buswatch-svc-service-bus:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-service-bus
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-service-bus, PORT: "4001", BUSWATCH_HEALTH_PATH: service-bus/config }
-    ports: ["4001:4001"]
-
-  buswatch-svc-storage:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-storage
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-storage, PORT: "4002", BUSWATCH_HEALTH_PATH: storage/config }
-    ports: ["4002:4002"]
-
-  buswatch-svc-functions:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-functions
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-functions, PORT: "4003", BUSWATCH_HEALTH_PATH: functions/config }
-    ports: ["4003:4003"]
-
-  buswatch-svc-telemetry:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-telemetry
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-telemetry, PORT: "4004", BUSWATCH_HEALTH_PATH: telemetry/config }
-    ports: ["4004:4004"]
-
-  buswatch-svc-gateway:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-gateway
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-gateway, PORT: "4005", BUSWATCH_HEALTH_PATH: gateway/config }
-    ports: ["4005:4005"]
-
-  buswatch-svc-vault:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-vault
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-vault, PORT: "4006", BUSWATCH_HEALTH_PATH: vault/config }
-    ports: ["4006:4006"]
-
-  buswatch-svc-postgres:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-postgres
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-postgres, PORT: "4007", BUSWATCH_HEALTH_PATH: postgres/config }
-    ports: ["4007:4007"]
-
-  buswatch-svc-sandbox:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-sandbox
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-sandbox, PORT: "4008", BUSWATCH_HEALTH_PATH: sandbox/config }
-    ports: ["4008:4008"]
-
-  buswatch-svc-infra:
-    <<: *backend
-    profiles: [microservices]
-    container_name: buswatch-svc-infra
-    environment: { <<: *backend-env, BUSWATCH_APP: svc-infra, PORT: "4009", BUSWATCH_HEALTH_PATH: infra/config }
-    ports: ["4009:4009"]
-
 networks:
   buswatch-net:
     name: buswatch-net
@@ -329,5 +186,7 @@ networks:
 volumes:
   buswatch-data:
   azurite-data:
+    # Para reutilizar un volumen de Azurite que ya tengas: AZURITE_VOLUME=<nombre> en .env.docker.
+    name: ${AZURITE_VOLUME:-buswatch_azurite-data}
   mssql-data:
   postgres-data:

@@ -41,7 +41,7 @@ export class AzuriteProvisionerService {
           ports: AZURITE_PORTS,
           cmd: AZURITE_CMD,
           // Mismo volumen que el servicio buswatch-azurite de docker-compose.yml (proyecto "buswatch").
-          binds: ['buswatch_azurite-data:/data'],
+          binds: [`${config.dataVolume}:/data`],
           waitForPorts: [10000],
           creatable: true,
         },

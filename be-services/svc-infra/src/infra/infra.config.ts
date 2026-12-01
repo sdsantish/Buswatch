@@ -28,6 +28,10 @@ export class InfraConfigDto {
   /** docker-compose por servicio de Buswatch, para crear su infraestructura si no existe. */
   @IsObject()
   composeFiles!: Record<string, ComposeTarget>;
+
+  /** Volumen de Azurite si el preset storage crea el contenedor (el mismo de docker-compose: AZURITE_VOLUME). */
+  @IsString()
+  azuriteVolume!: string;
 }
 
 export type InfraConfig = InstanceType<typeof InfraConfigDto>;
@@ -48,6 +52,7 @@ export class InfraConfigService extends HotConfigService<InfraConfig> {
       composeCommand: (process.env.BUSWATCH_COMPOSE_COMMAND as DockerSettings['composeCommand']) ?? 'auto',
       wslDistro: process.env.BUSWATCH_WSL_DISTRO ?? '',
       probeHost: process.env.BUSWATCH_PROBE_HOST ?? '',
+      azuriteVolume: process.env.AZURITE_VOLUME || 'buswatch_azurite-data',
       composeFiles: {
         // El compose de azure-local (desde be-services/ está en el directorio padre).
         'service-bus': { file: resolve(process.env.BUSWATCH_COMPOSE_FILE ?? '../docker-compose.yml'), service: 'buswatch-servicebus' },

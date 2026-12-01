@@ -54,9 +54,14 @@ export class InfraService {
 
   ensurePreset(service: ServicePreset): Promise<EnsureServiceResult> {
     const compose = this.config.config.composeFiles[service];
+    const preset = PRESETS[service];
     return this.docker.ensureStack({
       name: service,
-      ...PRESETS[service],
+      ...preset,
+      // El volumen de Azurite es configurable (AZURITE_VOLUME) para compartir datos con un Azurite existente.
+      containers: preset.containers.map((container) =>
+        service === 'storage' ? { ...container, binds: [`${this.config.config.azuriteVolume}:/data`] } : container,
+      ),
       compose: compose?.file ? { file: compose.file, service: compose.service || undefined } : undefined,
     });
   }

@@ -8,31 +8,27 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "concurrently \"pnpm dev:back\" \"pnpm dev:front\" --kill-others-on-exit",
+    "dev": "node scripts/dev.mjs",
+    "dev:app": "node scripts/dev.mjs --no-infra",
     "dev:back": "pnpm --filter @buswatch/be-services dev",
     "dev:front": "pnpm --filter @buswatch/shell dev",
     "dev:infra": "node scripts/docker.mjs up -d buswatch-azurite buswatch-servicebus buswatch-postgres",
     "dev:federated": "cross-env BUSWATCH_FEDERATED=true pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" dev",
-    "dev:all": "pnpm --recursive --parallel dev",
     "dev:focus": "node scripts/dev-focus.mjs",
     "build": "pnpm --recursive build",
     "build:web": "node scripts/build-web.mjs",
     "build:mfe": "pnpm --parallel --filter \"@buswatch/mfe-*\" build",
-    "preview:web": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" preview",
     "typecheck": "pnpm --recursive --parallel typecheck",
     "test": "pnpm --recursive test",
     "docker:up": "node scripts/docker.mjs up -d --build",
     "docker:down": "node scripts/docker.mjs down",
     "docker:logs": "node scripts/docker.mjs logs -f buswatch-backend",
     "docker:ps": "node scripts/docker.mjs ps",
-    "docker:infra": "node scripts/docker.mjs up -d buswatch-azurite buswatch-servicebus buswatch-postgres",
-    "docker:clean": "node scripts/docker.mjs --profile federated --profile remotes --profile microservices down -v",
-    "docker:federated": "node scripts/docker.mjs --profile federated up -d --build",
-    "docker:remotes": "node scripts/docker.mjs --profile remotes up -d --build",
-    "docker:microservices": "node scripts/docker.mjs --profile microservices up -d --build"
+    "docker:split": "node scripts/docker.mjs -f docker-compose.yml -f docker-compose.split.yml up -d --build",
+    "docker:split:down": "node scripts/docker.mjs -f docker-compose.yml -f docker-compose.split.yml down",
+    "docker:clean": "node scripts/docker.mjs -f docker-compose.yml -f docker-compose.split.yml --profile bundled down -v"
   },
   "devDependencies": {
-    "concurrently": "^9.0.0",
     "cross-env": "^7.0.3"
   }
 }

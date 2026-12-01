@@ -8,6 +8,11 @@ pnpm monorepo:
 
 `packages/` is frontend only. Read README.md and be-services/README.md for commands.
 
+## Deployment shape
+
+- **Local** (`pnpm dev`, `docker-compose.yml`): one backend (api-gateway, every domain) and one frontend (shell with every module bundled), plus the emulators. Don't add per-module processes or containers to the local setup.
+- **Other environments** (`docker-compose.split.yml` on top of the local file): one container per `svc-*` and per microfrontend behind `buswatch-edge`, with the WebSocket Hub shared through Redis (`REDIS_URL`). After adding a module run `node scripts/gen-split.mjs` to regenerate its services and edge routes from `remotes.json`.
+
 ## Zero placebo UI
 
 Every element must work with real data from the emulators or real client-side logic. If the emulator can't provide a metric, compute it client-side from real data or leave the element out. Verify emulator behaviour against the running emulator before designing around it (several SDK features behave differently there; see README "Emulator behaviour").
@@ -57,6 +62,7 @@ Each module's backend is `be-services/svc-<id>`:
    Then add the id to `InfraService` in `shared-sdk/src/backend.ts`. When readiness isn't HTTP (PostgreSQL), expose your own `POST /api/<id>/start` that returns `EnsureServiceResult` and pass it to `<SpinUpButton ensure={…}>`.
 6. Docker access goes through `DockerOrchestratorService` (`containerAction`, `runDockerCli`, `client`). It falls back to the docker CLI (`docker` or `wsl -- docker`) when the API isn't reachable, which is the case here: Docker Engine runs inside WSL.
 7. Container names are the docker-compose service names (`buswatch-azurite`, `buswatch-mssql`, `buswatch-servicebus`, `buswatch-postgres`, `buswatch-backend`). Use the same names in presets and config defaults.
+8. A module whose browser-facing routes live outside `/api/<id>` (like `/v2/track`, `/mock`) must add them to `NATIVE` in `scripts/gen-split.mjs` so the edge routes them.
 
 ## Design system
 
