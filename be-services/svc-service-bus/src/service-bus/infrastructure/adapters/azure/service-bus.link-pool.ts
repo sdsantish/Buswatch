@@ -57,6 +57,15 @@ export class ServiceBusLinkPool {
     }
   }
 
+  /** Cierra los links de una entidad borrada (o solo los de una suscripción). */
+  forget(entityName: string, subscriptionName?: string): void {
+    if (!subscriptionName) this.evict(this.senders, entityName);
+    for (const key of [...this.peekReceivers.keys()]) {
+      const [, name, subscription] = key.split(':');
+      if (name === entityName && (!subscriptionName || subscription === subscriptionName)) this.evict(this.peekReceivers, key);
+    }
+  }
+
   private evict(map: Map<string, ServiceBusSender | ServiceBusReceiver>, key: string): void {
     const link = map.get(key);
     map.delete(key);

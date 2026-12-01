@@ -83,9 +83,11 @@ To add a module: extend `HotConfigService<T>`, implement `defaults()`, `onConfig
 | POST | `messages/receive` | **Receive & Delete**: consumes the oldest N |
 | POST | `messages/send`, `messages/purge`, `messages/delete` | Send, empty a subqueue, complete one message by sequence number |
 | POST | `ensure-up` | **Spin Up Emulator** (see below) |
+| GET | `topology` | Where the topology comes from: `emulator` (management API) or `config` (its config.json, when the API doesn't answer) |
+| POST, DELETE | `queues`, `queues/:name`, `topics`, `topics/:name`, `topics/:topic/subscriptions[/:name]` | Create or delete entities live through the emulator management API (port 5300), also written to config.json so they survive emulator restarts. Emits `sb:topology`. |
 | GET, POST, DELETE | `config` | Hot config: see the fields below |
 
-Config fields: `connectionString`, `configPath`, `healthUrl`, `livePollMs`, `countCap`, `sessionTimeoutMs`, `composeFile`, `composeService`.
+Config fields: `connectionString`, `managementConnectionString` (port 5300), `configPath`, `healthUrl`, `livePollMs`, `countCap`, `sessionTimeoutMs`, `composeFile`, `composeService`.
 
 - **AMQP pool** (`ServiceBusLinkPool`):
   - Keeps one `ServiceBusSender` per entity and one peek `ServiceBusReceiver` per target and subqueue, reused across requests and live-tail ticks. Peek receivers are safe to share because every peek passes an explicit `fromSequenceNumber`.
@@ -145,6 +147,7 @@ One Socket.IO server per process, with rooms `sb`, `storage`, `functions`, `tele
   | `infra:ensure`, `infra:service`, `infra:pull`, `infra:compose` | Progress of starting infrastructure |
   | `sb:messages`, `sb:tick`, `sb:stream-error` | Live tail of a socket's `sb:watch` / `sb:unwatch` |
   | `sb:status` | The Service Bus emulator went up or down |
+  | `sb:topology` | A queue, topic or subscription was created or deleted |
   | `storage:changed` | Blobs or containers changed in Azurite |
   | `infra:container` | A container was started, stopped or restarted |
   | `telemetry:items`, `telemetry:cleared` | Telemetry received / buffer cleared |

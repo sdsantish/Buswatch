@@ -14,6 +14,8 @@ export interface ServiceBusEntity {
   duplicateDetectionWindow?: string;
   /** Solo en colas: si la cola exige SessionId. */
   requiresSession: boolean;
+  /** Solo en colas. */
+  maxDeliveryCount?: number;
   subscriptions: ServiceBusSubscription[];
 }
 

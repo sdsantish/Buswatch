@@ -41,42 +41,64 @@ Each module has its own README in `packages/mfe-<id>/` and `be-services/svc-<id>
 
 ## Run it
 
+Locally Buswatch is **one backend and one frontend**: the api-gateway mounts every domain and the shell bundles the 9 modules. Splitting into one container per service is only for other environments (see [Split deployment](#split-deployment-other-environments)).
+
+**With Node (development, hot reload):**
+
 ```bash
-pnpm install
-pnpm dev:infra     # Azurite, Service Bus emulator (+ SQL Server) and PostgreSQL in Docker
-pnpm dev           # backend (:4000) + shell (:5173) with every module, hot reload
+pnpm dev
 ```
 
-Open <http://localhost:5173>. If an emulator is down, its module shows a **Spin up** button that starts it from the UI.
+That's the only command a fresh clone needs. It:
+
+1. runs `pnpm install` if `node_modules` is missing;
+2. starts the emulators in Docker (Azurite, Service Bus + SQL Server, PostgreSQL). It skips any emulator whose port already answers (for example your own Azurite), and without Docker it starts anyway (each module then shows **Spin up**);
+3. runs the backend (<http://localhost:4000>) and the frontend (<http://localhost:5173>) with hot reload. Ctrl+C stops both.
+
+**With Docker only (no Node):**
+
+```bash
+docker compose up -d --build      # or: pnpm docker:up
+```
+
+Starts the emulators plus `buswatch-backend` (:4000) and `buswatch-web` (:5173): 6 containers. The first start seeds a working demo:
+- `GET /mock/demo/hello/:name` in the Sandbox, with three scenarios;
+- the same mock published through APIM at `/apim/demo/*`.
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | api-gateway (all domains) + shell with the 9 modules bundled in: 2 processes |
-| `pnpm dev:back` / `pnpm dev:front` | Only one of the two |
-| `pnpm dev:federated` | Shell + each remote on its own port, loaded through Module Federation |
-| `pnpm dev:focus` | Federated, but only the modules you pick |
+| `pnpm dev` | Emulators + backend + frontend (above) |
+| `pnpm dev:app` | Backend + frontend only, no Docker |
+| `pnpm dev:infra` | Emulators only |
+| `pnpm dev:back` / `pnpm dev:front` | Only one of the two processes |
+| `pnpm docker:up` / `docker:down` / `docker:logs` / `docker:ps` | Everything in Docker |
+| `pnpm dev:federated`, `pnpm dev:focus` | Module Federation testing: each remote on its own port |
 | `pnpm --filter @buswatch/mfe-<id> dev` | One module standalone (proxies `/api` to `BACKEND_URL`, default `:4000`) |
-| `pnpm --filter @buswatch/be-services dev:<id>` | One `svc-<id>` alone on its port |
 
-## Docker
+Optional settings go in `.env.docker` (copy `.env.docker.example`); `pnpm dev` and `pnpm docker:*` both read it.
+- **Service Bus topology**: `config.json` at the root (UserConfig format, git-ignored) is used when it exists; otherwise `config.example.json`. The emulator and the backend read the same file.
+- **Azurite data**: `AZURITE_VOLUME` reuses an existing volume (for example `azurite_azurite-data` if you already ran another Azurite compose).
+- On Windows with Docker Engine inside WSL, the scripts call `wsl -- docker` automatically.
+
+## Split deployment (other environments)
 
 ```bash
-pnpm docker:up             # emulators + buswatch-backend (:4000) + buswatch-web (:5173)
-pnpm docker:infra          # only Azurite, Service Bus (+ SQL Server) and PostgreSQL
-pnpm docker:federated      # + buswatch-web-federated (:8080): shell + 9 independent remote bundles
-pnpm docker:remotes        # + each microfrontend standalone on 5181–5189
-pnpm docker:microservices  # + each svc-* on 4001–4009
-pnpm docker:logs | docker:ps | docker:down | docker:clean
+docker compose -f docker-compose.yml -f docker-compose.split.yml up -d --build   # or: pnpm docker:split
 ```
 
-`scripts/docker.mjs` runs `docker compose` with `--env-file .env.docker` when that file exists (see `.env.docker.example`). It uses `docker` from the PATH, or `wsl -- docker` on Windows.
+`docker-compose.split.yml` sits on top of the local file. It keeps the emulators and replaces the single backend and web with independent deployments behind one edge, at <http://localhost:8080> (`BUSWATCH_EDGE_PORT`):
 
-- The containers reach each other by name on `buswatch-net` (`buswatch-azurite`, `buswatch-servicebus`, `buswatch-postgres`, `buswatch-backend`). The backend's environment points at those names. Settings changed in the UI are saved in the `buswatch-data` volume.
-- The backend mounts `/var/run/docker.sock`, so Spin up and the Infrastructure module control the host's containers.
-- The Service Bus topology (`SERVICEBUS_CONFIG_FILE`, default `config.example.json`) is mounted into both the emulator and the backend.
-- On first start, `docker/seed/` fills the data volume with a working demo:
-  - `GET /mock/demo/hello/:name` in the Sandbox, with three scenarios;
-  - the same mock published through APIM at `/apim/demo/*`.
+| Container | Role |
+|---|---|
+| `buswatch-edge` | nginx: `/` shell, `/remotes/<id>/` each MFE, `/api/<id>/` each service, `/socket.io`, and `/v2`, `/entra`, `/apim`, `/kv`, `/appconfig`, `/mock` for your apps (`docker/nginx.edge.conf`) |
+| `buswatch-svc-<id>` × 9 | One NestJS app each, same image as the backend (`BUSWATCH_APP` picks it) |
+| `buswatch-mfe-<id>` × 9 | One microfrontend bundle each, with its `remoteEntry.js` |
+| `buswatch-shell` | Federated shell; `remotes.config.json` points at `/remotes/<id>/remoteEntry.js` |
+| `buswatch-redis` | Shares the WebSocket Hub between processes (Socket.IO Redis adapter, `REDIS_URL`) |
+
+Every service has its own Socket.IO server, and the browser opens a single socket (routed to svc-service-bus, which serves `sb:watch`). The Redis adapter delivers events emitted by any service to that socket, so live updates work as in the single process.
+
+`pnpm docker:split:down` stops it. `pnpm docker:clean` removes the containers and volumes of both modes.
 
 ## Endpoints your services can use
 
@@ -129,7 +151,8 @@ See [CLAUDE.md](CLAUDE.md). In short, a module needs three things:
 
 - `packages/mfe-<id>` using `defineRemoteConfig({ id })` and a default-exported `App`;
 - `be-services/svc-<id>` with a `HotConfigService`, class-validator DTOs and `bootstrapService`;
-- registration in `nest-cli.json`, `tsconfig.json`, `scripts/build-all.mjs` and the api-gateway.
+- registration in `nest-cli.json`, `tsconfig.json`, `scripts/build-all.mjs` and the api-gateway;
+- `node scripts/gen-split.mjs`, which adds its container and edge routes to the split deployment.
 
 ## Emulator behaviour worth knowing
 
@@ -139,5 +162,6 @@ These were verified against the running emulators:
 - **Runtime counters are unreliable** (0 active, 0 dead-lettered when there are messages). Counts come from peeking instead.
 - **Session-enabled subscriptions need a session receiver.** A message without a SessionId is dead-lettered.
 - **`acceptNextSession` ignores `abortSignal`.** The API races it against `SERVICEBUS_SESSION_TIMEOUT_MS`.
+- **Entities can be created and deleted live, but only through the management endpoint (port 5300), not AMQP (5672).** What is created this way is lost when the emulator restarts (it rebuilds everything from config.json), so Buswatch also writes each change to config.json. Editing an existing entity (`updateQueue`, `updateTopic`) and runtime counters fail with a parse error, so the UI only offers create and delete.
 - **On WSL2 a published port accepts TCP even when the container is down.** That's why readiness checks use HTTP.
 - **The Functions host's `processUptime` doesn't match the host's real uptime**, so the UI doesn't show it.

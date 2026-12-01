@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight, KeyRound, Layers, Mailbox } from 'lucide-react'
-import { targetKey, type Entity, type EntityStats, type Target } from '../services/serviceBusClient'
+import { ChevronRight, KeyRound, Layers, Mailbox, Plus, Trash2 } from 'lucide-react'
+import { targetKey, type Entity, type EntityStats, type Target, type TopologyKind } from '../services/serviceBusClient'
 import { Highlight } from '@buswatch/shared-sdk/ui'
 import { cx, ErrorBanner, Pill } from '@buswatch/shared-sdk/ui'
 
@@ -12,6 +12,8 @@ export function Topology({
   search,
   selected,
   onSelect,
+  onCreate,
+  onDelete,
 }: {
   entities: Entity[]
   stats: Map<string, EntityStats>
@@ -20,6 +22,9 @@ export function Topology({
   search: string
   selected: Target | null
   onSelect: (target: Target) => void
+  /** Crear y borrar entidades en caliente (sin estas props el árbol es de solo lectura). */
+  onCreate?: (kind: TopologyKind, topic?: string) => void
+  onDelete?: (kind: TopologyKind, name: string, topic?: string) => void
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const query = search.trim().toLowerCase()
@@ -48,14 +53,15 @@ export function Topology({
 
   if (error) return <div className="px-1 pt-2"><ErrorBanner>{error}</ErrorBanner></div>
   if (loading) return <SkeletonTree />
-  if (!queues.length && !topics.length) {
-    return <p className="px-3 py-4 text-xs text-faint">{query ? `Nothing matches “${search}”.` : 'No entities in config.json.'}</p>
+  if (query && !queues.length && !topics.length) {
+    return <p className="px-3 py-4 text-xs text-faint">Nothing matches “{search}”.</p>
   }
 
   return (
     <nav className="space-y-3 pt-1" aria-label="Service Bus topology">
-      {queues.length > 0 && (
-        <Group label="Queues" count={queues.length}>
+      {(queues.length > 0 || !query) && (
+        <Group label="Queues" count={queues.length} onAdd={onCreate && (() => onCreate('queue'))} addLabel="New queue">
+          {queues.length === 0 && <p className="px-2 pb-1 text-[11px] text-faint">No queues.</p>}
           {queues.map(({ entity }) => {
             const target: Target = { entityType: 'queue', entityName: entity.name }
             return (
@@ -69,30 +75,39 @@ export function Topology({
                 stats={stats.get(targetKey(target))}
                 session={entity.requiresSession}
                 onClick={() => onSelect(target)}
+                onDelete={onDelete && (() => onDelete('queue', entity.name))}
               />
             )
           })}
         </Group>
       )}
-      {topics.length > 0 && (
-        <Group label="Topics" count={topics.length}>
+      {(topics.length > 0 || !query) && (
+        <Group label="Topics" count={topics.length} onAdd={onCreate && (() => onCreate('topic'))} addLabel="New topic">
+          {topics.length === 0 && <p className="px-2 pb-1 text-[11px] text-faint">No topics.</p>}
           {topics.map(({ entity, subscriptions }) => {
             const open = query.length > 0 || !collapsed.has(entity.name)
             return (
               <div key={entity.name}>
-                <button
-                  className="group flex h-7 w-full items-center gap-1.5 rounded px-1.5 text-left text-faint transition-colors duration-100 hover:bg-raised hover:text-muted"
-                  onClick={() => toggle(entity.name)}
-                  aria-expanded={open}
-                  title={entity.name}
-                >
-                  <ChevronRight size={12} className={cx('shrink-0 transition-transform duration-150', open && 'rotate-90')} />
-                  <Layers size={13} className="shrink-0 text-[#A78BFA]" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted group-hover:text-fg">
-                    <Highlight text={entity.name} query={query} />
-                  </span>
-                  <span className="font-mono text-[10px] text-ghost">{entity.subscriptions.length}</span>
-                </button>
+                <div className="group flex h-7 w-full items-center rounded text-faint transition-colors duration-100 hover:bg-raised hover:text-muted">
+                  <button className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-1.5 text-left" onClick={() => toggle(entity.name)} aria-expanded={open} title={entity.name}>
+                    <ChevronRight size={12} className={cx('shrink-0 transition-transform duration-150', open && 'rotate-90')} />
+                    <Layers size={13} className="shrink-0 text-[#A78BFA]" />
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted group-hover:text-fg">
+                      <Highlight text={entity.name} query={query} />
+                    </span>
+                  </button>
+                  {onCreate && (
+                    <button className="icon-btn h-5 w-5 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => onCreate('subscription', entity.name)} title={`New subscription on ${entity.name}`} aria-label={`New subscription on ${entity.name}`}>
+                      <Plus size={11} />
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button className="icon-btn h-5 w-5 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => onDelete('topic', entity.name)} title={`Delete topic ${entity.name}`} aria-label={`Delete topic ${entity.name}`}>
+                      <Trash2 size={11} />
+                    </button>
+                  )}
+                  <span className="w-5 shrink-0 pr-1.5 text-right font-mono text-[10px] text-ghost">{entity.subscriptions.length}</span>
+                </div>
                 {open &&
                   subscriptions.map((sub) => {
                     const target: Target = { entityType: 'topic', entityName: entity.name, subscriptionName: sub.name }
@@ -106,6 +121,7 @@ export function Topology({
                         stats={stats.get(targetKey(target))}
                         session={sub.requiresSession}
                         onClick={() => onSelect(target)}
+                        onDelete={onDelete && (() => onDelete('subscription', sub.name, entity.name))}
                       />
                     )
                   })}
@@ -122,12 +138,19 @@ function isSelected(selected: Target | null, target: Target) {
   return !!selected && targetKey(selected) === targetKey(target)
 }
 
-function Group({ label, count, children }: { label: string; count: number; children: React.ReactNode }) {
+function Group({ label, count, children, onAdd, addLabel }: { label: string; count: number; children: React.ReactNode; onAdd?: () => void; addLabel?: string }) {
   return (
     <section>
       <div className="flex items-center justify-between px-2 pb-1">
         <span className="label">{label}</span>
-        <span className="font-mono text-[10px] text-ghost">{count}</span>
+        <span className="flex items-center gap-1">
+          <span className="font-mono text-[10px] text-ghost">{count}</span>
+          {onAdd && (
+            <button className="icon-btn h-5 w-5" onClick={onAdd} title={addLabel} aria-label={addLabel}>
+              <Plus size={12} />
+            </button>
+          )}
+        </span>
       </div>
       {children}
     </section>
@@ -143,6 +166,7 @@ function Row({
   stats,
   session,
   onClick,
+  onDelete,
 }: {
   depth: 0 | 1
   icon?: React.ReactNode
@@ -152,18 +176,16 @@ function Row({
   stats?: EntityStats
   session: boolean
   onClick: () => void
+  onDelete?: () => void
 }) {
   return (
-    <button
-      onClick={onClick}
-      title={name}
-      aria-current={active ? 'true' : undefined}
-      className={cx(
-        'relative flex h-7 w-full items-center gap-1.5 rounded pr-1.5 text-left transition-colors duration-100',
-        depth === 1 ? 'pl-[30px]' : 'pl-1.5',
-        active ? 'bg-act-soft text-fg' : 'text-muted hover:bg-raised hover:text-fg',
-      )}
-    >
+    <div className={cx('group relative flex h-7 w-full items-center rounded pr-1.5 transition-colors duration-100', active ? 'bg-act-soft text-fg' : 'text-muted hover:bg-raised hover:text-fg')}>
+      <button
+        onClick={onClick}
+        title={name}
+        aria-current={active ? 'true' : undefined}
+        className={cx('flex h-full min-w-0 flex-1 items-center gap-1.5 text-left', depth === 1 ? 'pl-[30px]' : 'pl-1.5')}
+      >
       {active && <span className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-act" />}
       {depth === 1 && <span className="absolute left-[15px] top-0 h-full w-px bg-line" />}
       {icon && <span className="shrink-0 text-faint">{icon}</span>}
@@ -175,8 +197,14 @@ function Row({
           <KeyRound size={11} />
         </span>
       )}
-      <Counters stats={stats} />
-    </button>
+        <Counters stats={stats} />
+      </button>
+      {onDelete && (
+        <button className="icon-btn ml-0.5 h-5 w-5 shrink-0 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={onDelete} title={`Delete ${name}`} aria-label={`Delete ${name}`}>
+          <Trash2 size={11} />
+        </button>
+      )}
+    </div>
   )
 }
 

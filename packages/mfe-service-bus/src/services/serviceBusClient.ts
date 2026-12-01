@@ -105,6 +105,44 @@ export const serviceBusClient = {
   /** Spin Up Emulator: emulador + SQL en segundo plano y reconexión del pool AMQP. */
   ensureUp: () => post<EnsureServiceResult>('/api/service-bus/ensure-up', {}),
   pool: () => apiFetch<{ senders: number; peekReceivers: number }>('/api/service-bus/pool'),
+  /** De dónde sale la topología: API de administración del emulador o, si no responde, su config.json. */
+  topology: () => apiFetch<{ source: 'emulator' | 'config'; configPath: string }>('/api/service-bus/topology'),
+  createQueue: (spec: EntitySpec) => post<TopologyChange>('/api/service-bus/queues', spec),
+  createTopic: (spec: EntitySpec) => post<TopologyChange>('/api/service-bus/topics', spec),
+  createSubscription: (topic: string, spec: EntitySpec) => post<TopologyChange>(`/api/service-bus/topics/${encodeURIComponent(topic)}/subscriptions`, spec),
+  deleteEntity: (kind: TopologyKind, name: string, topic?: string) =>
+    apiFetch<TopologyChange>(
+      kind === 'queue'
+        ? `/api/service-bus/queues/${encodeURIComponent(name)}`
+        : kind === 'topic'
+          ? `/api/service-bus/topics/${encodeURIComponent(name)}`
+          : `/api/service-bus/topics/${encodeURIComponent(topic!)}/subscriptions/${encodeURIComponent(name)}`,
+      { method: 'DELETE' },
+    ),
+}
+
+export type TopologyKind = 'queue' | 'topic' | 'subscription'
+
+/** Propiedades al crear (el emulador no permite editarlas después). */
+export interface EntitySpec {
+  name: string
+  requiresSession?: boolean
+  maxDeliveryCount?: number
+  lockDuration?: string
+  defaultMessageTimeToLive?: string
+  requiresDuplicateDetection?: boolean
+  duplicateDetectionHistoryTimeWindow?: string
+  deadLetteringOnMessageExpiration?: boolean
+  sqlFilter?: string
+}
+
+export interface TopologyChange {
+  action: 'created' | 'deleted'
+  kind: TopologyKind
+  name: string
+  topic?: string
+  persisted: boolean
+  persistError?: string
 }
 
 export interface BlobReference {

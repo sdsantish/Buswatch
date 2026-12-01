@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { Injectable } from '@nestjs/common';
 import { IsInt, IsNotEmpty, IsString, IsUrl, Max, Min } from 'class-validator';
 import { resolve } from 'node:path';
@@ -12,6 +13,14 @@ export class ServiceBusConfigDto {
   @IsString()
   @IsNotEmpty()
   connectionString!: string;
+
+  /**
+   * API de administración del emulador (puerto 5300, no el AMQP 5672): listar, crear y borrar colas, topics y
+   * suscripciones en caliente.
+   */
+  @IsString()
+  @IsNotEmpty()
+  managementConnectionString!: string;
 
   /** config.json del emulador: de ahí sale la topología (colas, topics, suscripciones, sesiones). */
   @IsString()
@@ -62,7 +71,11 @@ export class ServiceBusConfigService extends HotConfigService<ServiceBusConfig> 
     return {
       connectionString: process.env.SERVICEBUS_CONNECTION_STRING || EMULATOR_CONNECTION_STRING,
       // Desde be-services/: el config.json y el compose del emulador están en la raíz de azure-local.
-      configPath: resolve(process.env.SERVICEBUS_CONFIG_PATH ?? '../config.json'),
+      // Topología propia (config.json, ignorado por git) o, en un clon nuevo, la de ejemplo: la misma que monta el emulador.
+      managementConnectionString:
+        process.env.SERVICEBUS_MANAGEMENT_CONNECTION_STRING ??
+        'Endpoint=sb://localhost:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;',
+      configPath: resolve(process.env.SERVICEBUS_CONFIG_PATH ?? (existsSync(resolve('../config.json')) ? '../config.json' : '../config.example.json')),
       healthUrl: process.env.SERVICEBUS_HEALTH_URL ?? 'http://localhost:5300/health',
       livePollMs: Number(process.env.SERVICEBUS_LIVE_POLL_MS ?? 3000),
       countCap: Number(process.env.SERVICEBUS_COUNT_CAP ?? 1000),

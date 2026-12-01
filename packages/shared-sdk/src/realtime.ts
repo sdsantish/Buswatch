@@ -30,6 +30,8 @@ export interface RealtimeServerEvents {
   'infra:service': RoomEnvelope & { containerName: string; phase: 'pulling' | 'creating' | 'starting' | 'waiting' | 'ready' | 'failed'; detail?: string }
   'infra:pull': RoomEnvelope & { image: string; containerName: string; layer?: string; status?: string; current?: number; total?: number }
   'infra:compose': RoomEnvelope & { phase: 'start' | 'output' | 'done' | 'failed'; command?: string; line?: string; exitCode?: number; error?: string }
+  /** Se creó o borró una cola, topic o suscripción (persisted: quedó en el config.json del emulador). */
+  'sb:topology': RoomEnvelope & { action: 'created' | 'deleted'; kind: 'queue' | 'topic' | 'subscription'; name: string; topic?: string; persisted: boolean; persistError?: string }
   /** Snapshot del destino observado: solo llega cuando el contenido cambió. */
   'sb:messages': { key: string; fetchedAt: string; messages: unknown[]; total: number; capped: boolean; newSequenceNumbers: string[] }
   /** Latido del live tail cuando no hubo cambios. */

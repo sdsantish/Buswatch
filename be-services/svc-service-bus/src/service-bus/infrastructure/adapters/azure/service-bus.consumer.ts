@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import Long from 'long';
-import { readFile } from 'node:fs/promises';
 import {
   ServiceBusClient,
   type ServiceBusReceivedMessage,
@@ -15,23 +14,13 @@ import type {
   OutgoingMessage,
   PeekResult,
   ServiceBusEntity,
-  ServiceBusEntityType,
   SubQueue,
 } from '../../../domain/entities/event-message.entity.js';
 import type { EventRepository } from '../../../domain/repositories/event-repository.interface.js';
 import { ServiceBusConfigService } from '../../config/service-bus.config.js';
+import { ServiceBusTopologyService } from '../../admin/service-bus-topology.service.js';
 import { toEventMessage } from './service-bus.mapper.js';
 
-interface ConfiguredEntity {
-  Name?: unknown;
-  Properties?: {
-    RequiresSession?: unknown;
-    MaxDeliveryCount?: unknown;
-    RequiresDuplicateDetection?: unknown;
-    DuplicateDetectionHistoryTimeWindow?: unknown;
-  };
-  Subscriptions?: unknown;
-}
 
 const PEEK_PAGE = 100;
 const MAX_SESSIONS = 50;
@@ -42,7 +31,10 @@ const DELETE_SCAN_CAP = 1_000;
 export class ServiceBusConsumer implements EventRepository {
   private readonly sessionLocks = new Map<string, Promise<void>>();
 
-  constructor(private readonly hot: ServiceBusConfigService) {}
+  constructor(
+    private readonly hot: ServiceBusConfigService,
+    private readonly topology: ServiceBusTopologyService,
+  ) {}
 
   /** Cliente vigente del pool AMQP (se recrea al cambiar la cadena de conexión). */
   private get sb(): ServiceBusClient {
@@ -53,21 +45,9 @@ export class ServiceBusConsumer implements EventRepository {
     return this.hot.config;
   }
 
+  /** Topología vigente (API de administración del emulador o, si no responde, su config.json). */
   async listEntities(): Promise<ServiceBusEntity[]> {
-    const config = await this.readConfig();
-    const namespaces = config.UserConfig?.Namespaces;
-    if (!Array.isArray(namespaces)) {
-      throw new Error('Service Bus config must contain a UserConfig.Namespaces array');
-    }
-
-    return namespaces.flatMap((namespace: Record<string, unknown>) => {
-      const queues = Array.isArray(namespace.Queues) ? namespace.Queues : [];
-      const topics = Array.isArray(namespace.Topics) ? namespace.Topics : [];
-      return [
-        ...queues.map((entity) => this.mapEntity(entity, 'queue')),
-        ...topics.map((entity) => this.mapEntity(entity, 'topic')),
-      ];
-    });
+    return this.topology.list();
   }
 
   async peekMessages(target: EntityTarget, subQueue: SubQueue, maxMessages: number): Promise<PeekResult> {
@@ -393,44 +373,5 @@ export class ServiceBusConsumer implements EventRepository {
       throw new BadRequestException('A configured subscription is required for this topic');
     }
     return entity;
-  }
-
-  private mapEntity(value: unknown, type: ServiceBusEntityType): ServiceBusEntity {
-    const entity = value as ConfiguredEntity;
-    if (typeof entity?.Name !== 'string' || entity.Name.length === 0) {
-      throw new Error(`Invalid ${type} entry in Service Bus config`);
-    }
-    const subscriptions = Array.isArray(entity.Subscriptions)
-      ? entity.Subscriptions.map((subscription) => {
-          const sub = subscription as ConfiguredEntity;
-          if (typeof sub.Name !== 'string' || sub.Name.length === 0) {
-            throw new Error(`Invalid subscription for topic ${String(entity.Name)}`);
-          }
-          return {
-            name: sub.Name,
-            requiresSession: sub.Properties?.RequiresSession === true,
-            maxDeliveryCount:
-              typeof sub.Properties?.MaxDeliveryCount === 'number' ? sub.Properties.MaxDeliveryCount : undefined,
-          };
-        })
-      : [];
-    return {
-      name: entity.Name,
-      type,
-      requiresSession: entity.Properties?.RequiresSession === true,
-      duplicateDetectionWindow:
-        entity.Properties?.RequiresDuplicateDetection === true &&
-        typeof entity.Properties.DuplicateDetectionHistoryTimeWindow === 'string'
-          ? entity.Properties.DuplicateDetectionHistoryTimeWindow
-          : undefined,
-      subscriptions,
-    };
-  }
-
-  private async readConfig(): Promise<{
-    UserConfig?: { Namespaces?: Record<string, unknown>[] };
-  }> {
-    const contents = await readFile(this.settings.configPath, 'utf8');
-    return JSON.parse(contents);
   }
 }

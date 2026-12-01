@@ -8,6 +8,7 @@ import { ServiceBusConfigService } from './infrastructure/config/service-bus.con
 import { ServiceBusRealtimeGateway } from './infrastructure/adapters/websocket/realtime.gateway.js';
 import { ServiceBusMonitorController } from './service-bus-monitor.controller.js';
 import { ServiceBusStatusService } from './infrastructure/status/service-bus-status.service.js';
+import { ServiceBusTopologyService } from './infrastructure/admin/service-bus-topology.service.js';
 
 /**
  * Dominio Service Bus: /api/service-bus/* + live tail en la sala "sb".
@@ -18,6 +19,7 @@ import { ServiceBusStatusService } from './infrastructure/status/service-bus-sta
   controllers: [ServiceBusMonitorController, createConfigController('api/service-bus', ServiceBusConfigService)],
   providers: [
     ServiceBusConfigService,
+    ServiceBusTopologyService,
     ServiceBusConsumer,
     { provide: EVENT_REPOSITORY, useExisting: ServiceBusConsumer },
     ProcessIncomingMessageUseCase,

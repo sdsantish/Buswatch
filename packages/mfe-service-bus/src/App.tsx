@@ -26,7 +26,9 @@ import {
   type ReadMode,
   type SubQueue,
   type Target,
+  type TopologyKind,
 } from './services/serviceBusClient'
+import { EntityDialog, announceChange } from './components/EntityDialog'
 import { useLiveMessages } from './hooks/useLiveMessages'
 import { useArrivals } from './hooks/useArrivals'
 import { Topology } from './components/Topology'
@@ -65,11 +67,15 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
   const [readMode, setReadMode] = useState<ReadMode>('peek')
   const [received, setReceived] = useState<{ key: string; at: string; messages: Message[] } | null>(null)
   const [receiving, setReceiving] = useState(false)
+  const [creating, setCreating] = useState<{ kind: TopologyKind; topic?: string } | null>(null)
+  const [deleting, setDeleting] = useState<{ kind: TopologyKind; name: string; topic?: string } | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
 
   const entitiesQuery = useQuery({ queryKey: ['bus', 'entities'], queryFn: serviceBusClient.entities, refetchInterval: 30_000 })
   const statsQuery = useQuery({ queryKey: ['bus', 'stats'], queryFn: serviceBusClient.stats, refetchInterval: 10_000 })
   const health = useQuery({ queryKey: ['bus', 'health'], queryFn: serviceBusClient.health, refetchInterval: 30_000 })
   const hotConfig = useQuery({ queryKey: ['bus', 'config'], queryFn: configApi.get })
+  const topologySource = useQuery({ queryKey: ['bus', 'topology'], queryFn: serviceBusClient.topology, refetchInterval: 30_000 })
   const pollMs = hotConfig.data?.config.livePollMs ?? 3000
 
   // Estado del emulador empujado por el backend al cambiar (sin esperar al próximo poll).
@@ -86,6 +92,11 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
   // El backend recreó su cliente con otra configuración: todo lo leído puede haber cambiado.
   useRealtimeEvent('config:reloaded', (event) => {
     if (event.module === 'service-bus') void queryClient.invalidateQueries({ queryKey: ['bus'] })
+  })
+
+  // Alguien (esta pestaña, otra o una app con el cliente de administración vía Buswatch) cambió la topología.
+  useRealtimeEvent('sb:topology', () => {
+    void queryClient.invalidateQueries({ queryKey: ['bus'] })
   })
 
   const entities = useMemo(() => entitiesQuery.data ?? [], [entitiesQuery.data])
@@ -220,6 +231,27 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
   }, [detailMessage, messages, live$.result?.total])
   const purgeCount = live$.result?.total
 
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setDeletingBusy(true)
+    try {
+      const change = await serviceBusClient.deleteEntity(deleting.kind, deleting.name, deleting.topic)
+      announceChange(change, 'deleted')
+      // Si lo borrado era lo seleccionado, se vuelve al resumen del namespace.
+      const removedSelection =
+        selected &&
+        ((deleting.kind === 'subscription' && selected.entityName === deleting.topic && selected.subscriptionName === deleting.name) ||
+          (deleting.kind !== 'subscription' && selected.entityName === deleting.name))
+      if (removedSelection) go(null)
+      void queryClient.invalidateQueries({ queryKey: ['bus'] })
+      setDeleting(null)
+    } catch (failure) {
+      toast.error(`Could not delete ${deleting.name}`, { description: failure instanceof Error ? failure.message : String(failure) })
+    } finally {
+      setDeletingBusy(false)
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 w-full">
       <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface">
@@ -291,7 +323,14 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
             search={search}
             selected={validSelection}
             onSelect={(target) => go(target)}
+            onCreate={health.data?.status === 'up' ? (kind, topic) => setCreating({ kind, topic }) : undefined}
+            onDelete={health.data?.status === 'up' ? (kind, name, topic) => setDeleting({ kind, name, topic }) : undefined}
           />
+          {topologySource.data?.source === 'config' && (
+            <p className="mx-1 mt-2 rounded border border-warn-line bg-warn-soft px-2 py-1.5 text-[10px] leading-4 text-warn">
+              The emulator management API is not answering: showing {topologySource.data.configPath}. Creating and deleting entities needs the emulator running.
+            </p>
+          )}
         </div>
         <footer className="space-y-2 border-t border-line px-4 py-2.5 text-2xs text-faint" title={health.data?.detail}>
           <div className="flex items-center gap-2">
@@ -380,6 +419,23 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
         />
       )}
 
+      <EntityDialog
+        kind={creating?.kind ?? null}
+        topic={creating?.topic}
+        onClose={() => setCreating(null)}
+        onCreated={() => void queryClient.invalidateQueries({ queryKey: ['bus'] })}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        title={`Delete ${deleting?.kind ?? ''}`}
+        confirmLabel="Delete"
+        busy={deletingBusy}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => void confirmDelete()}
+      >
+        Delete <span className="font-mono text-fg">{deleting?.kind === 'subscription' ? `${deleting.topic}/${deleting.name}` : deleting?.name}</span>
+        {deleting?.kind === 'topic' ? ' with all its subscriptions' : ''} and every message in it? It is removed from the running emulator and from config.json.
+      </ConfirmDialog>
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
