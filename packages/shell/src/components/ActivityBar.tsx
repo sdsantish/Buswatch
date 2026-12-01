@@ -43,7 +43,9 @@ export function ActivityBar({
                 label={remote.title}
                 shortcut={shortcutFor(remote.id)}
                 detail={
-                  state.status === 'up'
+                  state.bundled
+                    ? 'Bundled in shell'
+                    : state.status === 'up'
                     ? `Online · ${state.latencyMs} ms`
                     : state.status === 'down'
                       ? `Offline · port ${remote.port}`

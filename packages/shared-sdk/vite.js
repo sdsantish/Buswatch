@@ -58,18 +58,25 @@ export function defineRemoteConfig({ id, exposes = { './App': './src/App.tsx' } 
   }
 }
 
-/** Host: los remotes se registran en runtime (URLs configurables), no en build. */
+/** true cuando el shell carga los módulos por Module Federation (pnpm dev:federated / build federado). */
+export function isFederated() {
+  return process.env.BUSWATCH_FEDERATED === 'true'
+}
+
+/**
+ * Host. Por defecto (modo local) los 9 módulos se importan como paquetes del workspace dentro del
+ * único servidor Vite del shell: pnpm dev levanta solo el shell (:5173) y el api-gateway (:4000).
+ * Con BUSWATCH_FEDERATED=true los remotes se registran en runtime por Module Federation.
+ */
 export function defineShellConfig({ port = 5173 } = {}) {
+  const federated = isFederated()
   return {
     base: process.env.BUSWATCH_PUBLIC_PATH ?? '/',
+    define: { 'import.meta.env.VITE_BUSWATCH_FEDERATED': JSON.stringify(String(federated)) },
+    resolve: { dedupe: ['react', 'react-dom', '@buswatch/shared-sdk'] },
     plugins: [
       react(),
-      federation({
-        name: 'buswatch_shell',
-        remotes: {},
-        shared: sharedDependencies,
-        dts: false,
-      }),
+      ...(federated ? [federation({ name: 'buswatch_shell', remotes: {}, shared: sharedDependencies, dts: false })] : []),
     ],
     server: { port, strictPort: true, host: '0.0.0.0', proxy: apiProxy() },
     preview: { port, strictPort: true, host: '0.0.0.0', proxy: apiProxy() },

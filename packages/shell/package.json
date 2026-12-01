@@ -16,7 +16,16 @@
     "sonner": "^2.0.8",
     "lucide-react": "^1.63.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@buswatch/mfe-service-bus": "workspace:*",
+    "@buswatch/mfe-storage": "workspace:*",
+    "@buswatch/mfe-functions": "workspace:*",
+    "@buswatch/mfe-telemetry": "workspace:*",
+    "@buswatch/mfe-gateway": "workspace:*",
+    "@buswatch/mfe-vault": "workspace:*",
+    "@buswatch/mfe-postgres": "workspace:*",
+    "@buswatch/mfe-sandbox": "workspace:*",
+    "@buswatch/mfe-infra": "workspace:*"
   },
   "devDependencies": {
     "@module-federation/vite": "^1.25.1",

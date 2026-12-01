@@ -13,7 +13,7 @@
     "dev:front": "pnpm --filter @buswatch/shell dev",
     "dev:infra": "docker compose --profile infra-only up",
     "dev:docker": "docker compose --profile infra-only up && pnpm dev",
-    "dev:federated": "pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" dev",
+    "dev:federated": "cross-env BUSWATCH_FEDERATED=true pnpm --parallel --filter @buswatch/shell --filter \"@buswatch/mfe-*\" dev",
     "dev:all": "pnpm --recursive --parallel dev",
     "dev:focus": "node scripts/dev-focus.mjs",
     "build": "pnpm --recursive build",
@@ -27,9 +27,11 @@
     "docker:logs": "docker compose logs -f buswatch-backend",
     "docker:ps": "docker compose ps",
     "docker:infra": "docker compose --profile infra-only up -d",
-    "docker:clean": "docker compose down -v"
+    "docker:clean": "docker compose down -v",
+    "build:shell": "pnpm --filter @buswatch/shell build"
   },
   "devDependencies": {
-    "concurrently": "^9.0.0"
+    "concurrently": "^9.0.0",
+    "cross-env": "^7.0.3"
   }
 }

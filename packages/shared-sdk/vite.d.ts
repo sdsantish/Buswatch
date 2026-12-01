@@ -5,3 +5,4 @@ export declare function apiProxy(): NonNullable<NonNullable<UserConfig['server']
 export declare function getRemoteDefinition(id: string): import('./src/types').RemoteDefinition
 export declare function defineRemoteConfig(options: { id: string; exposes?: Record<string, string> }): UserConfig
 export declare function defineShellConfig(options?: { port?: number }): UserConfig
+export declare function isFederated(): boolean

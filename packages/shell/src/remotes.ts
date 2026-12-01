@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { loadRemote, registerRemotes } from '@module-federation/runtime'
+import { LOCAL_REMOTES } from './localRemotes'
 import { REMOTES, devRemoteEntry, type BuswatchRemoteProps, type RemoteDefinition, type RemoteId, type WorkspaceConfig } from '@buswatch/shared-sdk'
 
 export type RemoteOverrides = WorkspaceConfig['remotes']
-export type EntrySource = 'override' | 'config' | 'default'
+export type EntrySource = 'override' | 'config' | 'default' | 'bundled'
+
+/** pnpm dev:federated / build federado: los módulos se cargan por Module Federation. */
+export const FEDERATED = import.meta.env.VITE_BUSWATCH_FEDERATED === 'true'
 
 /**
  * remotes.config.json (opcional, junto al index.html del shell) fija las URLs de remoteEntry de un
@@ -13,6 +17,7 @@ export type EntrySource = 'override' | 'config' | 'default'
 let deploymentConfig: Partial<Record<RemoteId, string>> = {}
 
 export async function loadDeploymentConfig(): Promise<void> {
+  if (!FEDERATED) return
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}remotes.config.json`, { cache: 'no-store' })
     // El servidor de desarrollo responde index.html a rutas inexistentes: solo vale JSON.
@@ -24,6 +29,7 @@ export async function loadDeploymentConfig(): Promise<void> {
 }
 
 export function resolveEntry(remote: RemoteDefinition, overrides: RemoteOverrides): { url: string; source: EntrySource } {
+  if (!FEDERATED) return { url: remote.packageName, source: 'bundled' }
   const override = overrides[remote.id]?.url
   if (override) return { url: new URL(override, window.location.href).href, source: 'override' }
   const configured = deploymentConfig[remote.id]
@@ -33,6 +39,7 @@ export function resolveEntry(remote: RemoteDefinition, overrides: RemoteOverride
 
 /** Registra (o re-registra) remotes en el runtime de Module Federation. force limpia la caché de carga. */
 export function registerAll(overrides: RemoteOverrides, ids: RemoteId[] = REMOTES.map((remote) => remote.id), force = false) {
+  if (!FEDERATED) return
   registerRemotes(
     REMOTES.filter((remote) => ids.includes(remote.id)).map((remote) => ({
       name: remote.federationName,
@@ -44,6 +51,11 @@ export function registerAll(overrides: RemoteOverrides, ids: RemoteId[] = REMOTE
 }
 
 export async function loadRemoteApp(remote: RemoteDefinition): Promise<ComponentType<BuswatchRemoteProps>> {
+  if (!FEDERATED) {
+    const local = await LOCAL_REMOTES[remote.id]()
+    if (!local.default) throw new Error(`${remote.packageName} does not export a default App`)
+    return local.default
+  }
   const module = await loadRemote<{ default: ComponentType<BuswatchRemoteProps> }>(`${remote.federationName}/App`)
   if (!module?.default) throw new Error(`${remote.packageName} does not expose a default component in ./App`)
   return module.default
@@ -51,6 +63,8 @@ export async function loadRemoteApp(remote: RemoteDefinition): Promise<Component
 
 export interface RemoteHealth {
   status: 'checking' | 'up' | 'down'
+  /** Modo local: el módulo viaja dentro del bundle del shell (siempre disponible). */
+  bundled?: boolean
   latencyMs?: number
   checkedAt?: number
   error?: string
@@ -59,6 +73,7 @@ export interface RemoteHealth {
 const POLL_MS = 10_000
 
 async function probe(url: string): Promise<RemoteHealth> {
+  if (!FEDERATED) return { status: 'up', bundled: true, latencyMs: 0, checkedAt: Date.now() }
   const started = performance.now()
   try {
     // no-cors: basta con saber si el servidor responde; la respuesta es opaca y no hace falta leerla.

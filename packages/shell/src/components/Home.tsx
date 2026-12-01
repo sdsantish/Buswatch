@@ -1,7 +1,7 @@
 import { ArrowRight, Copy } from 'lucide-react'
 import { CATEGORIES, REMOTES, copyText, devCommand, type RemoteDefinition, type RemoteId } from '@buswatch/shared-sdk'
 import { cx, Pill } from '@buswatch/shared-sdk/ui'
-import type { EntrySource, RemoteHealth } from '../remotes'
+import { FEDERATED, type EntrySource, type RemoteHealth } from '../remotes'
 import { RemoteIcon } from '../icons'
 import { shortcutFor } from './ActivityBar'
 
@@ -26,7 +26,7 @@ export function Home({
           <div>
             <h1 className="text-xl font-semibold">Modules</h1>
             <p className="mt-1 text-xs text-faint">
-              Each module is an independent microfrontend. Status comes from probing its remoteEntry.js every 10 s.
+              Each module is an independent package. With pnpm dev they are bundled into this shell; with pnpm dev:federated each one runs as its own remote and its status comes from probing its remoteEntry.js.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 font-mono text-xs">
@@ -67,9 +67,9 @@ export function Home({
                         )}
                       />
                       <span className={cx(state.status === 'up' && 'text-ok', state.status === 'down' && 'text-warn')}>
-                        {state.status === 'up' ? `${state.latencyMs} ms` : state.status === 'down' ? 'offline' : 'checking'}
+                        {state.bundled ? 'bundled' : state.status === 'up' ? `${state.latencyMs} ms` : state.status === 'down' ? 'offline' : 'checking'}
                       </span>
-                      <span className="truncate">· {entry.source === 'default' ? `:${remote.port}` : new URL(entry.url).host || entry.url}</span>
+                      <span className="truncate">· {entry.source === 'bundled' ? remote.packageName : entry.source === 'default' ? `:${remote.port}` : new URL(entry.url).host || entry.url}</span>
                     </div>
                     <div className="mt-2.5 flex gap-1.5">
                       <button className="btn h-6 flex-1" onClick={() => onOpen(remote)}>
@@ -88,6 +88,7 @@ export function Home({
           </section>
         ))}
 
+        {FEDERATED && (
         <section className="mt-8 rounded-md border border-line bg-surface p-4">
           <h2 className="label">Focus mode</h2>
           <p className="mt-1 text-xs text-faint">Run the shell, the API and only the modules you are working on. Everything else shows as offline.</p>
@@ -99,6 +100,7 @@ export function Home({
             </button>
           </div>
         </section>
+        )}
       </div>
     </main>
   )

@@ -34,5 +34,10 @@ for (const id of requested) {
   console.log(`[dev:focus]   ${remote.title.padEnd(12)} http://localhost:5173${remote.route}  (remote :${remote.port})`)
 }
 
-const child = spawn('pnpm', ['--parallel', ...filters, 'run', 'dev'], { stdio: 'inherit', shell: process.platform === 'win32' })
+// Modo foco = modo federado: el shell carga por Module Federation solo los remotes levantados.
+const child = spawn('pnpm', ['--parallel', ...filters, 'run', 'dev'], {
+  stdio: 'inherit',
+  shell: process.platform === 'win32',
+  env: { ...process.env, BUSWATCH_FEDERATED: 'true' },
+})
 child.on('exit', (code) => process.exit(code ?? 0))

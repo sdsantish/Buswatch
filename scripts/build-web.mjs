@@ -16,7 +16,7 @@ rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 
 console.log('\n[build-web] @buswatch/shell')
-run('pnpm --filter @buswatch/shell build', { BUSWATCH_PUBLIC_PATH: '/' })
+run('pnpm --filter @buswatch/shell build', { BUSWATCH_PUBLIC_PATH: '/', BUSWATCH_FEDERATED: 'true' })
 cpSync(resolve(root, 'packages/shell/dist'), out, { recursive: true })
 
 const config = {}
