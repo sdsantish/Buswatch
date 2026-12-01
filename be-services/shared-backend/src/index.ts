@@ -17,3 +17,4 @@ export {
   type StackDefinition,
   type StackResult,
 } from './docker/docker-orchestrator.service.js';
+export { ensureLocalTls, localCaPath, localTlsDir, type LocalTls } from './tls/local-tls.js';

@@ -43,6 +43,22 @@ export interface RealtimeServerEvents {
     action: 'uploaded' | 'created' | 'deleted' | 'metadata' | 'container-created' | 'container-deleted'
     names: string[]
   }
+  /** One request through the Storage RBAC proxy (allowed or denied by role assignment). */
+  'storage:proxy': RoomEnvelope & {
+    id: string
+    at: string
+    service: 'blob' | 'queue'
+    method: string
+    path: string
+    principal?: string
+    resource: string
+    action: string
+    decision: 'allowed' | 'denied'
+    status: number
+    reason?: string
+    role?: string
+    durationMs: number
+  }
   /** Acción start/stop/restart sobre un contenedor (DockerOrchestratorService.containerAction). */
   'infra:container': RoomEnvelope & { id: string; name: string; state: string; action: 'start' | 'stop' | 'restart' }
   /** Estado de una Function App local (building, starting, running, crashed, stopped). */

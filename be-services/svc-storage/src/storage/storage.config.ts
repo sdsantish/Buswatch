@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BlobServiceClient } from '@azure/storage-blob';
-import { IsNotEmpty, IsString, IsUrl } from 'class-validator';
+import { IsBoolean, IsInt, IsNotEmpty, IsString, IsUrl, Max, Min } from 'class-validator';
 import { resolve } from 'node:path';
 import { ConfigStore, HotConfigService, RealtimeService } from '@buswatch/shared-backend';
 
@@ -39,6 +39,27 @@ export class StorageConfigDto {
   @IsString()
   @IsNotEmpty()
   dataVolume!: string;
+
+  /**
+   * HTTPS proxy in front of Azurite Blob and Queue that requires an Entra token (managed identity or app
+   * registration) and checks its role assignments, like Azure RBAC. Apps point their account URL to it.
+   */
+  @IsBoolean()
+  rbacProxyEnabled!: boolean;
+
+  @IsInt()
+  @Min(1)
+  @Max(65_535)
+  rbacProxyBlobPort!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(65_535)
+  rbacProxyQueuePort!: number;
+
+  /** Base URL of the Identity & Gateway backend (JWKS and role assignments). */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  identityUrl!: string;
 }
 
 export type StorageConfig = InstanceType<typeof StorageConfigDto>;
@@ -46,6 +67,12 @@ export type StorageConfig = InstanceType<typeof StorageConfigDto>;
 @Injectable()
 export class StorageConfigService extends HotConfigService<StorageConfig> {
   private current?: BlobServiceClient;
+  private readonly listeners = new Set<(next: StorageConfig, previous?: StorageConfig) => Promise<void> | void>();
+
+  /** Lets other providers (the RBAC proxy) react to config changes; errors roll the change back. */
+  onChange(listener: (next: StorageConfig, previous?: StorageConfig) => Promise<void> | void): void {
+    this.listeners.add(listener);
+  }
 
   constructor(store: ConfigStore, realtime: RealtimeService) {
     super('storage', 'storage', StorageConfigDto, store, realtime);
@@ -60,6 +87,10 @@ export class StorageConfigService extends HotConfigService<StorageConfig> {
       composeFile: process.env.AZURITE_COMPOSE_FILE ?? resolve('../docker-compose.yml'),
       composeService: process.env.AZURITE_COMPOSE_SERVICE ?? 'buswatch-azurite',
       dataVolume: process.env.AZURITE_VOLUME || 'buswatch_azurite-data',
+      rbacProxyEnabled: process.env.STORAGE_RBAC_PROXY !== 'false',
+      rbacProxyBlobPort: Number(process.env.STORAGE_RBAC_PROXY_BLOB_PORT ?? 10_100),
+      rbacProxyQueuePort: Number(process.env.STORAGE_RBAC_PROXY_QUEUE_PORT ?? 10_101),
+      identityUrl: process.env.STORAGE_IDENTITY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
     };
   }
 
@@ -72,10 +103,11 @@ export class StorageConfigService extends HotConfigService<StorageConfig> {
     return this.config.publicBlobEndpoint.replace(/\/$/, '');
   }
 
-  protected async onConfigReload(next: StorageConfig): Promise<void> {
+  protected async onConfigReload(next: StorageConfig, previous?: StorageConfig): Promise<void> {
     // BlobServiceClient es HTTP sin conexiones persistentes: basta con reemplazarlo.
     // fromConnectionString valida el formato; si falla, HotConfigService hace rollback.
     this.current = BlobServiceClient.fromConnectionString(next.connectionString);
+    for (const listener of this.listeners) await listener(next, previous);
   }
 
   protected async dispose(): Promise<void> {

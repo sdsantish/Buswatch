@@ -11,8 +11,8 @@ export const ROLE_DEFINITIONS: Record<string, { service: RbacService; actions: R
   'Storage Blob Data Owner': { service: 'blob', actions: ['read', 'write', 'delete', 'manage'], description: 'Full access, including container ACLs.' },
   'Storage Queue Data Reader': { service: 'queue', actions: ['read'], description: 'List queues, read metadata and peek messages.' },
   'Storage Queue Data Message Sender': { service: 'queue', actions: ['send'], description: 'Add messages to queues.' },
-  'Storage Queue Data Message Processor': { service: 'queue', actions: ['read', 'process'], description: 'Peek, receive, update and delete messages.' },
-  'Storage Queue Data Contributor': { service: 'queue', actions: ['read', 'send', 'process', 'manage'], description: 'Create and delete queues, and send and process messages.' },
+  'Storage Queue Data Message Processor': { service: 'queue', actions: ['read', 'process'], description: 'Peek, receive and delete messages.' },
+  'Storage Queue Data Contributor': { service: 'queue', actions: ['read', 'send', 'process', 'write', 'manage'], description: 'Create and delete queues, and send and process messages.' },
 };
 
 export const ROLE_NAMES = Object.keys(ROLE_DEFINITIONS);

@@ -31,6 +31,16 @@ function rewrite(file, body, indent = '', suffix = '') {
   writeFileSync(path, `${current.slice(0, index)}${MARKER}\n${body.map((line) => (line ? indent + line : line)).join('\n')}\n${suffix}`)
 }
 
+// Extra settings for modules that talk to another module or publish ports of their own.
+const gatewayRemote = remotes.find((remote) => remote.id === 'gateway')
+const EXTRA = {
+  storage: {
+    env: gatewayRemote ? [`STORAGE_IDENTITY_URL: http://buswatch-svc-gateway:${svcPort(gatewayRemote)}`] : [],
+    // Storage RBAC proxy (HTTPS): Blob and Queue.
+    ports: ['10100:10100', '10101:10101'],
+  },
+}
+
 // docker-compose.split.yml: servicios por módulo (indentados dentro de "services:").
 const services = []
 for (const remote of remotes) {
@@ -43,6 +53,8 @@ for (const remote of remotes) {
     `    BUSWATCH_APP: svc-${remote.id}`,
     `    PORT: "${svcPort(remote)}"`,
     `    BUSWATCH_HEALTH_PATH: ${remote.id}/config`,
+    ...(EXTRA[remote.id]?.env ?? []).map((line) => `    ${line}`),
+    ...(EXTRA[remote.id]?.ports?.length ? ['  ports:', ...EXTRA[remote.id].ports.map((port) => `    - "${port}"`)] : []),
     '',
   )
 }

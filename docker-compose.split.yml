@@ -101,6 +101,10 @@ services:
       BUSWATCH_APP: svc-storage
       PORT: "4002"
       BUSWATCH_HEALTH_PATH: storage/config
+      STORAGE_IDENTITY_URL: http://buswatch-svc-gateway:4005
+    ports:
+      - "10100:10100"
+      - "10101:10101"
 
   buswatch-svc-functions:
     <<: *svc

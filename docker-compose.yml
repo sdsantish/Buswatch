@@ -152,8 +152,11 @@ services:
       BUSWATCH_SELF_URL: http://127.0.0.1:4000
       PORT: "4000"
     ports:
-      # API, WebSocket Hub y endpoints que llaman las apps: /v2/track, /entra, /apim, /mock, /kv, /appconfig.
+      # API, WebSocket Hub y endpoints que llaman las apps: /v2/track, /entra, /msi, /apim, /mock, /kv, /appconfig.
       - "4000:4000"
+      # Storage RBAC proxy (HTTPS; Entra token + role assignments): Blob and Queue.
+      - "10100:10100"
+      - "10101:10101"
     depends_on:
       buswatch-azurite:
         condition: service_healthy
