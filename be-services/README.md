@@ -7,7 +7,13 @@ NestJS 12 monorepo (ESM, `nest-cli.json` in monorepo mode, `tsc` builder). In de
 | `api-gateway` | 4000 | everything below + `GET /api/gateway` | All domain modules in one process, single Socket.IO Hub |
 | `svc-service-bus` | 4001 | `/api/service-bus/*` | Service Bus emulator: topology, counts, peek / receive & delete / send / purge / delete, AMQP link pool, live tail (`sb:watch`), emulator status push (`sb:status`), `ensure-up` |
 | `svc-storage` | 4002 | `/api/storage/*` | Azurite Blob: containers with access level, virtual hierarchy listing, streaming upload, metadata, bulk delete, SAS URLs, change push (`storage:changed`), `ensure-up` + CORS |
-| `svc-infra` | 4009 | `/api/infra/*` | Docker status, containers, `ensure-service`, `compose-up` |
+| `svc-functions` | 4003 | `/api/functions/*` | Local Function hosts: status, triggers, admin invoke, HTTP runner, container start |
+| `svc-telemetry` | 4004 | `/v2/track`, `/ai/v2/track` (+ `v2.1`), `/api/telemetry/*` | Application Insights receiver (JSON, NDJSON, gzip), circular buffer, `telemetry:items` |
+| `svc-gateway` | 4005 | `/entra/{tenant}/*`, `/apim/{prefix}/*`, `/api/gateway/*` | Local Entra ID (discovery, JWKS, client_credentials, RS256) and APIM proxy with policies |
+| `svc-vault` | 4006 | `/kv/secrets/*`, `/appconfig/kv/*`, `/api/vault/*` | Secrets and flags by label, Key Vault and App Configuration emulation, .env / local.settings.json / YAML exports |
+| `svc-postgres` | 4007 | `/api/postgres/*` | node-postgres pool: schema, paginated tables with filters, read-only SQL runner, container start |
+| `svc-sandbox` | 4008 | `/mock/{namespace}/*`, `/api/sandbox/*` | External API mocks with scenarios, latency and connection drops; outbound webhooks |
+| `svc-infra` | 4009 | `/api/infra/*` | Docker daemon, containers by Compose stack, stats, logs, inspect, actions, `ensure-service`, `compose-up` |
 | `shared-backend` | — | — | Library: `SharedBackendModule`, `HotConfigService`, `DockerOrchestratorService`, WebSocket Hub, `bootstrapService` |
 
 Each domain module exports from `<svc>/src/index.ts` and is imported by alias (`@buswatch/svc-service-bus`). The Nest CLI rewrites those aliases to relative ESM paths at build time.
@@ -16,14 +22,14 @@ Each domain module exports from `<svc>/src/index.ts` and is imported by alias (`
 
 ```powershell
 pnpm --filter @buswatch/be-services dev            # api-gateway in watch mode (:4000)
-pnpm --filter @buswatch/be-services dev:service-bus # one service alone (:4001)
+pnpm --filter @buswatch/be-services dev:<id>          # one service alone (dev:service-bus … dev:telemetry)
 pnpm --filter @buswatch/be-services build          # every app, each into dist/<app>
 pnpm --filter @buswatch/be-services exec nest build svc-storage
 pnpm --filter @buswatch/be-services test
-docker build -f be-services/Dockerfile --build-arg APP=svc-service-bus .   # from azure-local/
+docker build -f docker/Dockerfile.backend -t buswatch-backend .   # from azure-local/; BUSWATCH_APP picks the app at run time
 ```
 
-`PORT` overrides the listening port. CORS allows the shell (5173), the remotes (5181–5189) and nginx (8080). `BUSWATCH_CORS_ORIGINS` adds more origins.
+`PORT` overrides the listening port. `bootstrapService(module, { rawBodyRoutes })` gives the listed routes the raw body as a Buffer (telemetry ingestion, `/apim`, `/mock`): Nest's JSON parser would reject gzip NDJSON labelled `application/json` and would re-encode proxied bodies. CORS allows the shell (5173), the remotes (5181–5189) and nginx (8080). `BUSWATCH_CORS_ORIGINS` adds more origins.
 
 ## Hot configuration (`HotConfigService<T>`)
 
@@ -43,7 +49,8 @@ To add a module: extend `HotConfigService<T>`, implement `defaults()`, `onConfig
 
 ## Docker orchestration (`DockerOrchestratorService`)
 
-- **Connection**: `infra.dockerHost` or `DOCKER_HOST`. If neither is set, it uses `//./pipe/docker_engine` on Windows and `/var/run/docker.sock` on Linux/Mac. `GET /api/infra/docker` shows the effective endpoint and whether it answers.
+- **Connection**: `infra.dockerHost` or `DOCKER_HOST`. If neither is set, it uses `//./pipe/docker_engine` on Windows and `/var/run/docker.sock` on Linux/Mac. `GET /api/infra/docker` shows whether the daemon answers and through which transport.
+- **CLI fallback**: when the API can't be reached (for example Docker Engine inside WSL without an exposed socket), `containerAction` and the svc-infra monitor use the docker CLI instead (`docker`, or `wsl -- docker` on Windows; the same choice as compose). `runDockerCli(args)` is public for that.
 - **`ensureStack({ name, containers, compose, ready, progressRoom })`**: the full sequence any module reuses:
   1. If the HTTP readiness probe already answers, nothing to do.
   2. With the Docker API: start the existing containers and create the creatable ones.
@@ -56,6 +63,7 @@ To add a module: extend `HotConfigService<T>`, implement `defaults()`, `onConfig
   - Starts or unpauses it if stopped. If it doesn't exist, pulls the image (progress as `infra:pull`), then creates and starts it.
   - Waits for the TCP ports to open.
 - **`composeUp(file, service?)`**: runs `docker compose -f … up -d`. Output streams line by line as `infra:compose`. On Windows without a `docker` CLI it goes through `wsl [-d distro] -- docker compose` and converts the path to `/mnt/c/…`. `infra.composeCommand` forces one or the other.
+- **`containerAction(id, start | stop | restart)`**: used by Functions, PostgreSQL and the Infrastructure module. Emits `infra:container`.
 - **`POST /api/infra/ensure-service`** takes `{ "service": "service-bus" | "storage" }` (a preset) or `{ "container": {…} }` (any container). Presets work in this order:
   1. HTTP readiness check. If the service already answers, it is done.
   2. If the Docker API answers, start the existing containers or create the ones that can be created.
@@ -90,7 +98,7 @@ Config fields: `connectionString`, `configPath`, `healthUrl`, `livePollMs`, `cou
 - **Status push**:
   - `ServiceBusStatusService` checks `healthUrl` every 5 s and pushes `sb:status` to room `sb` on every change.
   - When the emulator comes back it recreates the AMQP pool, because the old links died with the emulator.
-- **`ensure-up`**: `DockerOrchestratorService.ensureStack` with the `servicebus-mssql` and `servicebus-emulator` containers.
+- **`ensure-up`**: `DockerOrchestratorService.ensureStack` with the `buswatch-mssql` and `buswatch-servicebus` containers (or any container running the same images).
   - It uses the Docker API when it is reachable. Otherwise, or if the containers don't exist, it runs `composeFile` / `composeService`.
   - It waits for `healthUrl` and reconnects the pool.
   - Progress goes to room `sb` (`infra:compose`, `infra:service`, `infra:ensure`).
@@ -120,7 +128,7 @@ Paths are under `/api/storage`. Blob names go in `?name=` because they may conta
 - **Uploads**: busboy pipes each multipart file into `blockBlobClient.uploadStream`, in 4 MB blocks with 4 in flight. Files up to 1 GB never sit fully in RAM: a 200 MB upload grows the process by about 75 MB. Downloads stream `readableStreamBody`.
 - **Push**: every mutation emits `storage:changed` `{ container, action, names }` to room `storage`.
 - **`ensure-up`**: `ensureStack` with `containerName` (default `buswatch-azurite`).
-  - If no container has that name, it reuses one running the same image (e.g. an existing `azurite`), or creates it with the `azurite-data` volume.
+  - If no container has that name, it reuses one running the same image (e.g. an existing `azurite`), or creates it with the `buswatch_azurite-data` volume (the same one docker compose uses).
   - Without the Docker API it falls back to `composeFile`.
   - Once the Blob endpoint answers, it sets CORS for the Buswatch origins, so browsers can use SAS URLs directly.
 
@@ -138,6 +146,11 @@ One Socket.IO server per process, with rooms `sb`, `storage`, `functions`, `tele
   | `sb:messages`, `sb:tick`, `sb:stream-error` | Live tail of a socket's `sb:watch` / `sb:unwatch` |
   | `sb:status` | The Service Bus emulator went up or down |
   | `storage:changed` | Blobs or containers changed in Azurite |
+  | `infra:container` | A container was started, stopped or restarted |
+  | `telemetry:items`, `telemetry:cleared` | Telemetry received / buffer cleared |
+  | `gateway:traffic`, `gateway:token`, `gateway:cleared`, `gateway:state` | APIM exchange, token issued, logs cleared, apps/APIs/keys changed |
+  | `vault:changed` | Secrets, flags or labels changed |
+  | `sandbox:traffic`, `sandbox:cleared`, `sandbox:state` | Mock or webhook exchange, log cleared, integrations changed |
 
 - **Emitting from code**: inject `RealtimeService` and call `emit(room, event, payload)`.
 - **Domain gateways**: a domain that needs its own messages declares another `@WebSocketGateway`. It shares the Hub's server.
