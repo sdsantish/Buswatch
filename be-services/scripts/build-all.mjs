@@ -12,6 +12,7 @@ for (const app of [
   'svc-postgres',
   'svc-sandbox',
   'svc-infra',
+  'svc-container-apps',
 ]) {
   console.log(`\n[build] ${app}`);
   execSync(`nest build ${app}`, { stdio: 'inherit', shell: true });

@@ -31,7 +31,9 @@
     "format": "prettier --write \"**/src/**/*.ts\"",
     "test": "vitest run",
     "dev:telemetry": "nest start svc-telemetry --watch",
-    "build:telemetry": "nest build svc-telemetry"
+    "build:telemetry": "nest build svc-telemetry",
+    "dev:container-apps": "nest start svc-container-apps --watch",
+    "build:container-apps": "nest build svc-container-apps"
   },
   "dependencies": {
     "@azure/service-bus": "^7.10.0",

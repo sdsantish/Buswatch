@@ -157,6 +157,8 @@ services:
       # Storage RBAC proxy (HTTPS; Entra token + role assignments): Blob and Queue.
       - "10100:10100"
       - "10101:10101"
+      # Container Apps: external ingress of each app (ingressPortStart and up).
+      - "18080-18099:18080-18099"
     depends_on:
       buswatch-azurite:
         condition: service_healthy

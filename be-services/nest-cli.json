@@ -108,6 +108,15 @@
       "compilerOptions": {
         "tsConfigPath": "shared-backend/tsconfig.lib.json"
       }
+    },
+    "svc-container-apps": {
+      "type": "application",
+      "root": "svc-container-apps",
+      "sourceRoot": "svc-container-apps/src",
+      "entryFile": "svc-container-apps/src/main",
+      "compilerOptions": {
+        "tsConfigPath": "svc-container-apps/tsconfig.app.json"
+      }
     }
   }
 }

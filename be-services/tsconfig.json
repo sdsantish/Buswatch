@@ -29,6 +29,7 @@
       "@buswatch/svc-postgres": ["./svc-postgres/src/index.ts"],
       "@buswatch/svc-gateway": ["./svc-gateway/src/index.ts"],
       "@buswatch/svc-sandbox": ["./svc-sandbox/src/index.ts"],
+      "@buswatch/svc-container-apps": ["./svc-container-apps/src/index.ts"],
       "@buswatch/svc-telemetry": ["./svc-telemetry/src/index.ts"]
     }
   },

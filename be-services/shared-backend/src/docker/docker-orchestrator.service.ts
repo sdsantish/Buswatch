@@ -1,5 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { Socket } from 'node:net';
 import Docker from 'dockerode';
@@ -198,6 +198,20 @@ export class DockerOrchestratorService {
         else reject(new ServiceUnavailableException(stderr.trim() || `${command} ${[...base, ...args].join(' ')} exited with ${code}`));
       });
     });
+  }
+
+  /**
+   * Long-running docker CLI process (build, pull, logs -f) whose output the caller streams. Paths in
+   * args must already go through mapPath (Windows → WSL when docker runs inside WSL).
+   */
+  spawnDockerCli(args: string[]): ChildProcess {
+    const { command, prefix } = this.composeInvocation();
+    return spawn(command, [...prefix.slice(0, -1), ...args], { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+  }
+
+  /** Converts a host path for the docker CLI in use (C:\x → /mnt/c/x when docker runs inside WSL). */
+  dockerPath(path: string): string {
+    return this.composeInvocation().mapPath(path);
   }
 
   private async containerActionViaCli(idOrName: string, action: 'start' | 'stop' | 'restart') {
