@@ -62,6 +62,18 @@ export interface RealtimeServerEvents {
   }
   /** Databases module: rows, structure or connections changed (connectionId '' = the list of connections). */
   'postgres:changed': RoomEnvelope & { connectionId: string; database?: string }
+  /** Liquibase run output (start, each line, done with the exit code). */
+  'postgres:liquibase': RoomEnvelope & {
+    runId: string
+    connectionId: string
+    database: string
+    command: string
+    phase: 'start' | 'line' | 'done'
+    line: string
+    stream: 'stdout' | 'stderr'
+    status: 'running' | 'succeeded' | 'failed'
+    exitCode?: number | null
+  }
   /** A Container App changed (deploy, scale, rollback, delete); app '' = environments. */
   'container-apps:changed': RoomEnvelope & { app: string; removed?: boolean }
   /** Progress line of a revision deploy (image, network, start, cleanup, done, failed). */

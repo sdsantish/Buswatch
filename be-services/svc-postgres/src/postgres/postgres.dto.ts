@@ -253,6 +253,11 @@ export class AddColumnDto extends TableRefDto {
   column!: ColumnSpecDto;
 }
 
+export class LiquibaseRunDto extends ObjectRefDto {
+  @IsIn(['status', 'update', 'rollback', 'validate', 'release-locks'])
+  command!: 'status' | 'update' | 'rollback' | 'validate' | 'release-locks';
+}
+
 export class DropColumnDto extends TableRefDto {
   @IsString()
   @MinLength(1)

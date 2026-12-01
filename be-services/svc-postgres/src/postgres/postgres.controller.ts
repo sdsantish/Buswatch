@@ -1,12 +1,16 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { ConnectionsService } from './connections.service.js';
+import { LiquibaseService } from './liquibase.service.js';
 import { checkName, ENGINES } from './drivers/driver.js';
-import { AddColumnDto, ConnectionDto, DropColumnDto, ImportConnectionsDto, NameDto, RowDto, SchemaDto, SqlQueryDto, TableDto, TableQueryDto, TableRefDto } from './postgres.dto.js';
+import { AddColumnDto, ConnectionDto, DropColumnDto, LiquibaseRunDto, ImportConnectionsDto, NameDto, RowDto, SchemaDto, SqlQueryDto, TableDto, TableQueryDto, TableRefDto } from './postgres.dto.js';
 
 /** /api/postgres: saved connections (PostgreSQL, SQL Server, MySQL), browsing, SQL console, row edits and DDL. */
 @Controller('api/postgres')
 export class PostgresController {
-  constructor(private readonly connections: ConnectionsService) {}
+  constructor(
+    private readonly connections: ConnectionsService,
+    private readonly liquibase: LiquibaseService,
+  ) {}
 
   // ---------------------------------------------------------------- connections
 
@@ -114,6 +118,34 @@ export class PostgresController {
     const affected = await this.connections.writable(id).remove(dto.database, dto.schema, dto.table, dto.key ?? {});
     this.connections.changed(id, dto.database);
     return { affected };
+  }
+
+  // ---------------------------------------------------------------- liquibase
+
+  /** Settings, applied changesets and lock (read from the database), pending ones from the last status, and the current run. */
+  @Get('connections/:id/liquibase')
+  async liquibaseState(@Param('id') id: string, @Query('database') database: string) {
+    const db = database || this.connections.find(id).database;
+    return {
+      settings: this.liquibase.settings,
+      ...(await this.liquibase.history(id, db)),
+      pending: this.liquibase.pendingFor(id, db),
+      run: this.liquibase.run() ?? null,
+    };
+  }
+
+  @Post('connections/:id/liquibase/run')
+  @HttpCode(202)
+  async liquibaseRun(@Param('id') id: string, @Body() dto: LiquibaseRunDto) {
+    const run = await this.liquibase.start(id, dto.database, dto.command);
+    return { runId: run.id, commandLine: run.commandLine };
+  }
+
+  @Post('liquibase/cancel')
+  @HttpCode(200)
+  liquibaseCancel() {
+    this.liquibase.cancel();
+    return { ok: true };
   }
 
   // ---------------------------------------------------------------- structure
