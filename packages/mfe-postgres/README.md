@@ -19,6 +19,11 @@ Databases: PostgreSQL, SQL Server (also Azure SQL) and MySQL (also Azure Databas
 - **SQL**:
   - Ctrl/Cmd+Enter runs against the selected database. Read-only connections cannot write: `BEGIN READ ONLY` on PostgreSQL, a transaction that is always rolled back on SQL Server, and a read-only transaction plus a DDL block on MySQL.
   - The row cap is `maxRows`. Presets are saved in `buswatch.postgres.presets`.
+- **Migrations (Liquibase)**, on the selected connection and database:
+  - **Project** sets the changelog folder (use the same search path as your pipeline, because Liquibase stores the path in `databasechangelog.filename`), the master file, Docker or local CLI, image, contexts and schema.
+  - The lock shows as Unlocked or Locked, with **Release lock** when locked.
+  - **Check status** lists the pending changesets. **Run update**, **Validate** and **Rollback last (1)** ask for confirmation, and read-only connections cannot write.
+  - The table mixes the pending changesets with the applied ones from `databasechangelog` (status, order, author, file, date, MD5, tag). The console shows the real output, live.
 - Every destructive action asks for confirmation. Changes made in another tab refresh this one (`postgres:changed`).
 - **Auto-refresh** every 5 s.
-- Deep link: `/postgres?conn=<id>&db=<database>&schema=<schema>&table=<table>&mode=structure|sql`.
+- Deep link: `/postgres?conn=<id>&db=<database>&schema=<schema>&table=<table>&mode=structure|sql|migrations`.

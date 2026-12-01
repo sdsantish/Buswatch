@@ -144,6 +144,78 @@ export const dbApi = {
   dropColumn: (id: string, ref: TableRef, column: string) => apiFetch<unknown>(`${conn(id)}/columns/delete`, json('POST', { ...ref, column })),
 }
 
+export type LiquibaseCommand = 'status' | 'update' | 'rollback' | 'validate' | 'release-locks'
+
+export interface LiquibaseSettings {
+  mode: 'docker' | 'cli'
+  image: string
+  command: string
+  changelogDir: string
+  changelogFile: string
+  contexts: string
+  schema: string
+}
+
+/** A row of databasechangelog (column names lower-cased by the backend). */
+export interface ChangelogRow {
+  id: string
+  author: string
+  filename: string
+  dateexecuted: string
+  orderexecuted: number
+  exectype: string
+  md5sum: string | null
+  description: string | null
+  comments: string | null
+  tag: string | null
+  labels: string | null
+  contexts: string | null
+}
+
+export interface LiquibaseRun {
+  id: string
+  connectionId: string
+  database: string
+  command: LiquibaseCommand
+  commandLine: string
+  status: 'running' | 'succeeded' | 'failed'
+  exitCode?: number | null
+  startedAt: string
+  finishedAt?: string
+  lines: string[]
+}
+
+export interface LiquibaseState {
+  settings: LiquibaseSettings
+  schema: string
+  /** databasechangelog exists in the database. */
+  exists: boolean
+  rows: ChangelogRow[]
+  lock: { exists: boolean; locked: boolean; lockedBy: string | null; lockGranted: string | null }
+  /** Pending changesets from the last status of this connection + database (null = no status yet). */
+  pending: { at: string; changesets: Array<{ file: string; id: string; author: string }> } | null
+  run: LiquibaseRun | null
+}
+
+export const liquibaseApi = {
+  state: (id: string, database: string) => apiFetch<LiquibaseState>(`${conn(id)}/liquibase?${query({ database })}`),
+  run: (id: string, database: string, command: LiquibaseCommand) => apiFetch<{ runId: string; commandLine: string }>(`${conn(id)}/liquibase/run`, json('POST', { database, command })),
+  cancel: () => apiFetch<{ ok: boolean }>(`${BASE}/liquibase/cancel`, json('POST', {})),
+  saveSettings: (settings: Partial<LiquibaseSettings>) =>
+    apiFetch<unknown>(
+      `${BASE}/config`,
+      json('POST', {
+        ...(settings.mode !== undefined ? { liquibaseMode: settings.mode } : {}),
+        ...(settings.image !== undefined ? { liquibaseImage: settings.image } : {}),
+        ...(settings.command !== undefined ? { liquibaseCommand: settings.command } : {}),
+        ...(settings.changelogDir !== undefined ? { liquibaseChangelogDir: settings.changelogDir } : {}),
+        ...(settings.changelogFile !== undefined ? { liquibaseChangelogFile: settings.changelogFile } : {}),
+        ...(settings.contexts !== undefined ? { liquibaseContexts: settings.contexts } : {}),
+        ...(settings.schema !== undefined ? { liquibaseSchema: settings.schema } : {}),
+      }),
+    ),
+}
+
 export interface Preset {
   id: string
   name: string

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BookmarkPlus, ChevronLeft, ChevronRight, Code2, Columns3, Lock, Play, Plus, RefreshCw, Table2, Trash2, Timer } from 'lucide-react'
+import { BookmarkPlus, ChevronLeft, ChevronRight, Code2, Columns3, GitBranch, Lock, Play, Plus, RefreshCw, Table2, Trash2, Timer } from 'lucide-react'
 import { toast, useStoredState } from '@buswatch/shared-sdk'
 import { EmptyState, ErrorBanner, Pill, cx } from '@buswatch/shared-sdk/ui'
 import { PRESETS_KEY, dbApi, type Preset, type QueryResult, type TableResult } from '../api'
 import { ResultGrid } from './ResultGrid'
 
-export type Mode = 'table' | 'structure' | 'sql'
+export type Mode = 'table' | 'structure' | 'sql' | 'migrations'
 
 const PAGE = 50
 
@@ -24,6 +24,7 @@ export function DataPanel({
   onTableResult,
   onNewRow,
   structure,
+  migrations,
 }: {
   connectionId: string | null
   database: string | null
@@ -41,6 +42,8 @@ export function DataPanel({
   onNewRow: () => void
   /** Content of the Structure tab. */
   structure: ReactNode
+  /** Content of the Migrations (Liquibase) tab. */
+  migrations: ReactNode
 }) {
   const [tableResult, setTableResult] = useState<TableResult | null>(null)
   const [sqlResult, setSqlResult] = useState<QueryResult | null>(null)
@@ -92,7 +95,7 @@ export function DataPanel({
 
   // Los filtros esperan a que el usuario deje de escribir.
   useEffect(() => {
-    if (mode === 'sql') return
+    if (mode === 'sql' || mode === 'migrations') return
     if (filterTimer.current) window.clearTimeout(filterTimer.current)
     filterTimer.current = window.setTimeout(() => void loadTable(), 250)
     return () => {
@@ -120,7 +123,7 @@ export function DataPanel({
 
   // Auto-refresh real cada 5 s (para ver inserciones mientras se prueban mensajes en Service Bus).
   useEffect(() => {
-    if (!autoRefresh) return
+    if (!autoRefresh || mode === 'migrations') return
     const timer = window.setInterval(() => void (mode === 'sql' ? runSql(true) : loadTable(true)), 5000)
     return () => window.clearInterval(timer)
   }, [autoRefresh, mode, loadTable, runSql])
@@ -132,7 +135,7 @@ export function DataPanel({
       firstReload.current = false
       return
     }
-    if (mode !== 'sql') void loadTable(true)
+    if (mode === 'table' || mode === 'structure') void loadTable(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey])
 
@@ -156,6 +159,7 @@ export function DataPanel({
               ['table', 'Data', <Table2 key="t" size={12} />],
               ['structure', 'Structure', <Columns3 key="c" size={12} />],
               ['sql', 'SQL', <Code2 key="s" size={12} />],
+              ['migrations', 'Migrations', <GitBranch key="m" size={12} />],
             ] as const
           ).map(([id, label, icon]) => (
             <button key={id} role="tab" aria-selected={mode === id} onClick={() => onMode(id)} className={cx('flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs', mode === id ? 'bg-raised text-fg' : 'text-faint hover:text-fg')}>
@@ -163,14 +167,14 @@ export function DataPanel({
             </button>
           ))}
         </div>
-        {mode !== 'sql' && table && <span className="truncate font-mono text-xs text-muted">{table.schema}.{table.table}</span>}
-        {mode === 'sql' && database && <span className="truncate font-mono text-xs text-muted">{database}</span>}
+        {(mode === 'table' || mode === 'structure') && table && <span className="truncate font-mono text-xs text-muted">{table.schema}.{table.table}</span>}
+        {(mode === 'sql' || mode === 'migrations') && database && <span className="truncate font-mono text-xs text-muted">{database}</span>}
         {readOnly && (
           <span className="flex items-center gap-1 text-[10px] text-warn" title="Read-only connection: edit it to allow writes">
             <Lock size={10} /> read-only
           </span>
         )}
-        <span className="ml-auto flex items-center gap-2">
+        <span className={cx('ml-auto flex items-center gap-2', mode === 'migrations' && 'hidden')}>
           {result && (
             <span className="font-mono text-[11px] text-muted" title="Execution time measured by the backend">
               {result.durationMs} ms
@@ -221,6 +225,8 @@ export function DataPanel({
 
       {!connected ? (
         <EmptyState icon={<Table2 size={18} />} title="Not connected">The database must be reachable to browse data.</EmptyState>
+      ) : mode === 'migrations' ? (
+        migrations
       ) : mode !== 'sql' && !table ? (
         <EmptyState icon={<Table2 size={18} />} title="Pick a table">Select a table on the left, or create one with + next to a schema.</EmptyState>
       ) : mode === 'structure' ? (

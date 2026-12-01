@@ -14,7 +14,9 @@ Each engine is a driver behind the same contract (`drivers/driver.ts`). Identifi
 | `POST connections/:id/query` | free SQL in a database, with the connection's read-only rules and rows capped at `maxRows` |
 | `POST/PUT connections/:id/rows` · `POST …/rows/delete` | insert (returns the row) / update / delete by primary key |
 | `POST/DELETE connections/:id/databases[/:name]` · `POST …/schemas[/delete]` · `POST …/tables[/delete]` · `POST …/columns[/delete]` | DDL |
-| `GET/POST/DELETE config` | hot config: `statementTimeoutMs`, `maxRows`, `composeFile` |
+| `GET connections/:id/liquibase?database=` | Liquibase settings, `databasechangelog` rows, the `databasechangeloglock` state, pending changesets from the last status, and the current run |
+| `POST connections/:id/liquibase/run` · `POST liquibase/cancel` | `{ database, command: status | update | rollback | validate | release-locks }`; the output streams as `postgres:liquibase` |
+| `GET/POST/DELETE config` | hot config: `statementTimeoutMs`, `maxRows`, `composeFile`, plus `liquibaseMode`, `liquibaseImage`, `liquibaseCommand`, `liquibaseChangelogDir`, `liquibaseChangelogFile`, `liquibaseContexts`, `liquibaseSchema` |
 
 How read-only works on each engine:
 - **Writes from the UI** (rows and DDL) answer 403.
@@ -22,5 +24,10 @@ How read-only works on each engine:
   - PostgreSQL: `BEGIN READ ONLY`.
   - SQL Server: a transaction that is always rolled back, because it has no read-only transactions.
   - MySQL: `START TRANSACTION READ ONLY`, plus a block on statements that commit implicitly (DDL).
+
+Liquibase runs:
+- In Docker mode, an ephemeral `liquibase/liquibase` container (4.27 by default) with the changelog folder mounted read-only at `/liquibase/changelog`. Buswatch databases are reached on `buswatch-net` by container name, other hosts through `host.docker.internal`, and MySQL gets `INSTALL_MYSQL=true`.
+- Credentials go in a temporary `--defaults-file` (in `.buswatch-data/liquibase`, deleted after the run), never on the command line.
+- One run at a time. `update`, `rollback` and `release-locks` are refused on read-only connections.
 
 Every change is announced as `postgres:changed`. `timestamp` values come back exactly as the engine prints them.

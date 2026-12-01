@@ -4,6 +4,7 @@ import { getBus, readStored, toast, useBreadcrumb, useRealtimeEvent, useRemotePa
 import { ConfirmDialog, EmptyState, ErrorBanner, SettingsDialog, SpinUpButton } from '@buswatch/shared-sdk/ui'
 import { ENGINE_LABEL, STATE_KEY, dbApi, errorText, type Connection, type ConnectionInput, type ConnectionStatus, type Engine, type EngineInfo, type QueryResult, type SchemaInfo, type TableResult } from './api'
 import { DataPanel, type Mode } from './components/DataPanel'
+import { MigrationsPanel } from './components/MigrationsPanel'
 import { ConnectionDialog, NameDialog, TableDesigner } from './components/Dialogs'
 import { ExplorerPanel } from './components/ExplorerPanel'
 import { RowInspector, type RowMode } from './components/RowInspector'
@@ -39,7 +40,7 @@ export default function App(props: BuswatchRemoteProps) {
   const connection = connections.find((item) => item.id === params.conn) ?? connections.find((item) => item.id === lastConnection) ?? connections[0] ?? null
   const connectionId = connection?.id ?? null
   const database = (params.db && databases.includes(params.db) ? params.db : null) ?? (connection && databases.includes(connection.database) ? connection.database : databases[0]) ?? null
-  const mode: Mode = params.mode === 'sql' ? 'sql' : params.mode === 'structure' ? 'structure' : 'table'
+  const mode: Mode = params.mode === 'sql' ? 'sql' : params.mode === 'structure' ? 'structure' : params.mode === 'migrations' ? 'migrations' : 'table'
   const table = params.schema && params.table ? { schema: params.schema, table: params.table } : null
   const writable = Boolean(connection && !connection.readOnly && status?.connected)
 
@@ -143,7 +144,7 @@ export default function App(props: BuswatchRemoteProps) {
     [loadConnections],
   )
 
-  useBreadcrumb('postgres', [connection?.name, database ?? undefined, mode === 'sql' ? 'SQL' : table ? `${table.schema}.${table.table}` : undefined])
+  useBreadcrumb('postgres', [connection?.name, database ?? undefined, mode === 'sql' ? 'SQL' : mode === 'migrations' ? 'Migrations' : table ? `${table.schema}.${table.table}` : undefined])
 
   const onResult = useCallback((next: QueryResult | null) => setResult(next), [])
   const onTableResult = useCallback((next: TableResult | null) => setTableResult(next), [])
@@ -207,7 +208,7 @@ export default function App(props: BuswatchRemoteProps) {
         onSelect={(schema, name) => {
           setSelectedRow(null)
           setRowMode('view')
-          go({ conn: connectionId ?? undefined, db: database ?? undefined, schema, table: name, mode: mode === 'sql' ? undefined : params.mode })
+          go({ conn: connectionId ?? undefined, db: database ?? undefined, schema, table: name, mode: mode === 'sql' || mode === 'migrations' ? undefined : params.mode })
         }}
         onCreateSchema={() => setNameDialog('schema')}
         onDropSchema={(schema) =>
@@ -295,7 +296,9 @@ export default function App(props: BuswatchRemoteProps) {
                 />
               ) : null
             }
+            migrations={connectionId && database ? <MigrationsPanel key={`${connectionId}/${database}`} connectionId={connectionId} database={database} readOnly={Boolean(connection.readOnly)} /> : null}
           />
+          {mode !== 'migrations' && (
           <RowInspector
             fields={result?.fields ?? []}
             row={row}
@@ -330,6 +333,7 @@ export default function App(props: BuswatchRemoteProps) {
               })
             }
           />
+          )}
         </>
       )}
 
