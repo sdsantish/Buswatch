@@ -24,6 +24,8 @@ export interface ProjectSource {
   javaHome?: string
   /** Re-read on every deploy; the variables defined in the portal win over it. */
   envFile?: string
+  /** Secrets file: values may be Key Vault secret URIs, resolved from Buswatch Key Vault. */
+  secretsFile?: string
   javaRelease?: number
 }
 
@@ -43,6 +45,8 @@ export interface ProjectInfo {
   dockerfiles: DockerfileOption[]
   recommended?: string
   envFiles: string[]
+  envFile?: string
+  secretsFile?: string
   jdks: Array<{ home: string; major: number; version: string }>
   javaHome?: string
   port?: number

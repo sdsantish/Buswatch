@@ -34,6 +34,9 @@ export interface ProjectInfo {
   /** Recommended option id. */
   recommended?: string;
   envFiles: string[];
+  /** Suggested variables file (local.env first, then dev.env) and its matching .secrets. */
+  envFile?: string;
+  secretsFile?: string;
   jdks: Jdk[];
   /** JDK suggested for the pre-build (≥ the pom's release). */
   javaHome?: string;
@@ -194,6 +197,12 @@ export function detectProject(input: string): ProjectInfo {
     for (const entry of entries) if (/\.env$|^\.env(\..+)?$|\.secrets$/i.test(entry) && statSync(join(full, entry)).isFile()) envFiles.push(dir ? `${dir}/${entry}` : entry);
   }
 
+  // local.env (this machine) first, then dev.env; the .secrets with the same name goes with it, as in the pipeline.
+  const plainFiles = envFiles.filter((file) => !file.endsWith('.secrets'));
+  const named = (name: string) => plainFiles.find((file) => file === `${name}.env` || file.endsWith(`/${name}.env`));
+  const envFile = named('local') ?? named('dev') ?? plainFiles.find((file) => file === '.env');
+  const secretsFile = envFile ? envFiles.find((file) => file === envFile.replace(/\.env$/, '.secrets')) : undefined;
+
   const jdks = installedJdks();
   const javaHome = javaRelease ? jdks.filter((jdk) => jdk.major >= javaRelease).sort((a, b) => a.major - b.major)[0]?.home : undefined;
 
@@ -205,6 +214,8 @@ export function detectProject(input: string): ProjectInfo {
     dockerfiles,
     recommended,
     envFiles,
+    envFile,
+    secretsFile,
     jdks: kind === 'node' || kind === 'docker' ? [] : jdks,
     javaHome,
     port: dockerfiles.find((item) => item.id === recommended)?.port ?? configuredPort,
@@ -235,6 +246,24 @@ export function generatedDockerfile(id: string, javaRelease = 21): string {
     ].join('\n');
   }
   return [`FROM ${base}`, 'WORKDIR /app', 'COPY target/*.jar /app/', 'EXPOSE 8080', 'ENTRYPOINT ["sh", "-c", "exec java -jar $(ls -t /app/*.jar | grep -v -- -plain.jar | head -1)"]', ''].join('\n');
+}
+
+/**
+ * Key Vault reference in a value, as Azure Container Apps / App Service accept them:
+ *   https://<vault>.vault.azure.net/secrets/<name>[/<version>]   (secretref keyVaultUrl)
+ *   @Microsoft.KeyVault(SecretUri=…) or @Microsoft.KeyVault(VaultName=…;SecretName=…[;SecretVersion=…])
+ * Locally the vault name is ignored: the secret comes from Buswatch Key Vault by its name.
+ */
+export function keyVaultReference(value: string): { secret: string; version?: string } | undefined {
+  const text = value.trim();
+  const uri = /^https:\/\/[^/]+\.vault\.azure\.net\/secrets\/([^/?#\s]+)(?:\/([^/?#\s]+))?\/?$/i.exec(text);
+  if (uri) return { secret: decodeURIComponent(uri[1]), version: uri[2] || undefined };
+  const reference = /^@Microsoft\.KeyVault\((.*)\)$/i.exec(text);
+  if (!reference) return undefined;
+  const inner = /SecretUri=([^;]+)/i.exec(reference[1])?.[1];
+  if (inner) return keyVaultReference(inner.trim());
+  const name = /SecretName=([^;]+)/i.exec(reference[1])?.[1]?.trim();
+  return name ? { secret: name, version: /SecretVersion=([^;]+)/i.exec(reference[1])?.[1]?.trim() || undefined } : undefined;
 }
 
 /** KEY=VALUE lines (comments, "export " and quotes allowed). */

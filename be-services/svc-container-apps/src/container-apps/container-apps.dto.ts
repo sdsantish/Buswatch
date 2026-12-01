@@ -109,6 +109,12 @@ export class ProjectSourceDto {
   @MaxLength(1024)
   envFile?: string;
 
+  /** Secrets file relative to the project (e.g. pipelines/config/local.secrets): KEY=value or KEY=<Key Vault secret URI>. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  secretsFile?: string;
+
   /** Java release for the generated Dockerfiles' runtime image. */
   @IsOptional()
   @IsInt()

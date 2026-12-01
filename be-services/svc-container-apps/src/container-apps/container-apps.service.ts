@@ -8,7 +8,7 @@ import { ConfigStore, DockerOrchestratorService, RealtimeService, resolveDataDir
 import { ContainerAppsConfigService } from './container-apps.config.js';
 import type { CreateAppDto, ImportStateDto, RevisionTemplateDto } from './container-apps.dto.js';
 import { IngressService } from './ingress.service.js';
-import { generatedDockerfile, parseEnvFile } from './project.js';
+import { generatedDockerfile, keyVaultReference, parseEnvFile } from './project.js';
 
 export type RevisionTemplate = InstanceType<typeof RevisionTemplateDto>;
 
@@ -245,7 +245,7 @@ export class ContainerAppsService implements OnModuleInit {
       if (!project) throw new BadRequestException('project is required for source=project');
       if (!existsSync(project.path) || !statSync(project.path).isDirectory()) throw new BadRequestException(`${project.path} is not a folder on this machine`);
       if (!project.dockerfile.startsWith('@buswatch/') && !existsSync(this.projectFile(project.path, project.dockerfile))) throw new BadRequestException(`${project.dockerfile} does not exist in ${project.path}`);
-      if (project.envFile && !existsSync(this.projectFile(project.path, project.envFile))) throw new BadRequestException(`${project.envFile} does not exist in ${project.path}`);
+      for (const file of [project.envFile, project.secretsFile]) if (file && !existsSync(this.projectFile(project.path, file))) throw new BadRequestException(`${file} does not exist in ${project.path}`);
       if (project.prebuild?.trim() && existsSync('/.dockerenv')) throw new BadRequestException('Pre-build commands run on the host: start the backend with pnpm dev (not in Docker)');
       if (project.javaHome && !existsSync(project.javaHome)) throw new BadRequestException(`JAVA_HOME ${project.javaHome} does not exist`);
     }
@@ -609,29 +609,34 @@ export class ContainerAppsService implements OnModuleInit {
     return this.hot.config.vaultUrl.replace(/\/+$/, '');
   }
 
+  /** Value of a Buswatch Key Vault secret (the vault name of an Azure URI is ignored locally). */
+  private async secret(name: string, version: string | undefined, variable: string): Promise<string> {
+    const response = await fetch(`${this.vaultBase()}/kv/secrets/${encodeURIComponent(name)}${version ? `/${encodeURIComponent(version)}` : ''}`, { signal: AbortSignal.timeout(5000) }).catch((error: Error) => {
+      throw new Error(`Key Vault is not reachable at ${this.vaultBase()} (${error.message})`);
+    });
+    if (!response.ok) throw new Error(`Secret ${name} for ${variable}: Key Vault answered ${response.status}${response.status === 404 ? ' (create it in Key Vault)' : ''}`);
+    return ((await response.json()) as { value: string }).value;
+  }
+
   private async resolveEnv(template: RevisionTemplate): Promise<Array<[string, string]>> {
-    const result: Array<[string, string]> = [];
-    // The project's env file is re-read on every deploy; the variables defined in the portal win over it.
-    if (template.source === 'project' && template.project?.envFile) {
-      const defined = new Set(template.env.map((item) => item.name));
-      const text = await readFile(this.projectFile(template.project.path, template.project.envFile), 'utf8');
-      for (const [key, value] of parseEnvFile(text)) if (!defined.has(key)) result.push([key, value]);
+    const values = new Map<string, string>();
+    // The project's env and secrets files are re-read on every deploy (secrets over env); the portal wins over both.
+    if (template.source === 'project' && template.project) {
+      for (const file of [template.project.envFile, template.project.secretsFile]) {
+        if (!file) continue;
+        for (const [key, value] of parseEnvFile(await readFile(this.projectFile(template.project.path, file), 'utf8'))) values.set(key, value);
+      }
     }
     // Managed identity like Azure Container Apps: IDENTITY_ENDPOINT / IDENTITY_HEADER (unless the app sets them).
-    const defined = new Set([...template.env.map((item) => item.name), ...result.map(([key]) => key)]);
-    if (!defined.has('IDENTITY_ENDPOINT')) for (const pair of await this.identityEnv()) result.push(pair);
-    for (const variable of template.env) {
-      if (!variable.secretRef) {
-        result.push([variable.name, variable.value ?? '']);
-        continue;
-      }
-      const response = await fetch(`${this.vaultBase()}/kv/secrets/${encodeURIComponent(variable.secretRef)}`, { signal: AbortSignal.timeout(5000) }).catch((error: Error) => {
-        throw new Error(`Key Vault is not reachable at ${this.vaultBase()} (${error.message})`);
-      });
-      if (!response.ok) throw new Error(`Secret ${variable.secretRef} for ${variable.name}: Key Vault answered ${response.status}`);
-      result.push([variable.name, ((await response.json()) as { value: string }).value]);
+    if (!values.has('IDENTITY_ENDPOINT') && !template.env.some((item) => item.name === 'IDENTITY_ENDPOINT')) for (const [key, value] of await this.identityEnv()) values.set(key, value);
+    for (const variable of template.env) values.set(variable.name, variable.secretRef ? await this.secret(variable.secretRef, undefined, variable.name) : (variable.value ?? ''));
+    // Key Vault references in the files or the portal (https://<vault>.vault.azure.net/secrets/<name>[/<version>]
+    // or @Microsoft.KeyVault(...)), as Azure Container Apps resolves keyvaultref secrets.
+    for (const [key, value] of values) {
+      const reference = keyVaultReference(value);
+      if (reference) values.set(key, await this.secret(reference.secret, reference.version, key));
     }
-    return result;
+    return [...values.entries()];
   }
 
   /** IDENTITY_ENDPOINT / IDENTITY_HEADER for the replicas, or nothing when Identity & Gateway is not reachable. */

@@ -73,6 +73,7 @@ export function DeployWorkbench({
   const [prebuild, setPrebuild] = useState(initial.project?.prebuild ?? '')
   const [javaHome, setJavaHome] = useState(initial.project?.javaHome ?? '')
   const [envFile, setEnvFile] = useState(initial.project?.envFile ?? '')
+  const [secretsFile, setSecretsFile] = useState(initial.project?.secretsFile ?? '')
   const logRef = useRef<HTMLPreElement>(null)
   const firstDetection = useRef(Boolean(initial.project))
 
@@ -96,7 +97,8 @@ export function DeployWorkbench({
           setProjectDockerfile(option?.id ?? '')
           setPrebuild(option?.prebuild ?? '')
           setJavaHome(info.javaHome ?? '')
-          setEnvFile(info.envFiles.find((item) => /(^|\/)(dev|local)\.env$/.test(item)) ?? '')
+          setEnvFile(info.envFile ?? '')
+          setSecretsFile(info.secretsFile ?? '')
           if (option?.port) setTargetPort(String(option.port))
           setName((current) => current || info.name)
         })
@@ -156,6 +158,7 @@ export function DeployWorkbench({
               ...(prebuild.trim() ? { prebuild: prebuild.trim() } : {}),
               ...(javaHome ? { javaHome } : {}),
               ...(envFile ? { envFile } : {}),
+              ...(secretsFile ? { secretsFile } : {}),
               ...(project?.javaRelease ? { javaRelease: project.javaRelease } : initial.project?.javaRelease ? { javaRelease: initial.project.javaRelease } : {}),
             },
           }
@@ -279,11 +282,34 @@ export function DeployWorkbench({
                   )}
                   <label className="block space-y-1 text-[10px] text-faint">
                     Env file (re-read on every deploy; the variables below win over it)
-                    <select className="input font-mono text-[11px]" value={envFile} onChange={(event) => setEnvFile(event.target.value)}>
+                    <select
+                      className="input font-mono text-[11px]"
+                      value={envFile}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        setEnvFile(next)
+                        // The .secrets with the same name goes with it, as in the pipeline.
+                        const pair = next.replace(/\.env$/, '.secrets')
+                        setSecretsFile(project.envFiles.includes(pair) ? pair : '')
+                      }}
+                    >
                       <option value="">None</option>
-                      {project.envFiles.map((item) => (
-                        <option key={item} value={item}>{item}</option>
-                      ))}
+                      {project.envFiles
+                        .filter((item) => !item.endsWith('.secrets'))
+                        .map((item) => (
+                          <option key={item} value={item}>{item}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="block space-y-1 text-[10px] text-faint">
+                    Secrets file (Key Vault references resolved from Buswatch Key Vault)
+                    <select className="input font-mono text-[11px]" value={secretsFile} onChange={(event) => setSecretsFile(event.target.value)}>
+                      <option value="">None</option>
+                      {project.envFiles
+                        .filter((item) => item.endsWith('.secrets'))
+                        .map((item) => (
+                          <option key={item} value={item}>{item}</option>
+                        ))}
                     </select>
                   </label>
                 </>
