@@ -168,8 +168,12 @@ export class DockerOrchestratorService {
     return result;
   }
 
-  /** docker del PATH o docker dentro de WSL (la misma elección que composeInvocation). */
-  private runDockerCli(args: string[]): Promise<string> {
+  /**
+   * docker del PATH o docker dentro de WSL (la misma elección que composeInvocation). Lo usan las
+   * lecturas de svc-infra cuando la API del daemon no es alcanzable. mergeStderr junta ambas salidas
+   * (docker logs escribe en stderr lo que el contenedor escribió en stderr).
+   */
+  runDockerCli(args: string[], options: { mergeStderr?: boolean; timeoutMs?: number } = {}): Promise<string> {
     const { command, prefix } = this.composeInvocation();
     // composeInvocation termina en "compose": se quita para usar la CLI de docker.
     const base = prefix.slice(0, -1);
@@ -178,15 +182,19 @@ export class DockerOrchestratorService {
       let stdout = '';
       let stderr = '';
       child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8').replace(/\0/g, '')));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8').replace(/\0/g, '')));
-      const timer = setTimeout(() => child.kill(), 60_000);
+      child.stderr.on('data', (chunk: Buffer) => {
+        const text = chunk.toString('utf8').replace(/\0/g, '');
+        stderr += text;
+        if (options.mergeStderr) stdout += text;
+      });
+      const timer = setTimeout(() => child.kill(), options.timeoutMs ?? 60_000);
       child.once('error', (error) => {
         clearTimeout(timer);
         reject(new ServiceUnavailableException(`Cannot run "${command}": ${error.message}`));
       });
       child.once('close', (code) => {
         clearTimeout(timer);
-        if (code === 0) resolve(stdout.trim());
+        if (code === 0) resolve(options.mergeStderr ? stdout : stdout.trim());
         else reject(new ServiceUnavailableException(stderr.trim() || `${command} ${[...base, ...args].join(' ')} exited with ${code}`));
       });
     });
