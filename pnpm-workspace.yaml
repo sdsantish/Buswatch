@@ -5,6 +5,7 @@ packages:
 # Scripts de instalación revisados: ninguno es necesario (pnpm 12 exige decidirlo explícitamente).
 #   cpu-features / ssh2: aceleración nativa opcional de ssh2 (dockerode solo la usa con hosts ssh://)
 #   protobufjs: postinstall que solo comprueba versiones
+#   esbuild: postinstall que solo verifica el binario de la plataforma (llega como dependencia opcional)
 allowBuilds:
   cpu-features: false
   ssh2: false
@@ -12,4 +13,5 @@ allowBuilds:
   '@nestjs/core': true
   '@nestjs/common': true
   '@nestjs/platform-express': true
+  esbuild: false
 

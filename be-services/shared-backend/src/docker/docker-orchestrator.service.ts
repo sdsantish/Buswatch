@@ -134,6 +134,31 @@ export class DockerOrchestratorService {
     }
   }
 
+  /** Cliente dockerode vigente (para lecturas que no cubre este servicio: stats, logs, inspect). */
+  get client(): Docker {
+    return this.docker;
+  }
+
+  /**
+   * start / stop / restart sobre un contenedor existente (por id o nombre). Devuelve el estado
+   * final leído del daemon y publica el cambio en la sala "infra".
+   */
+  async containerAction(idOrName: string, action: 'start' | 'stop' | 'restart'): Promise<{ id: string; name: string; state: string }> {
+    const container = this.docker.getContainer(idOrName);
+    try {
+      if (action === 'start') await container.start();
+      else if (action === 'stop') await container.stop({ t: 10 });
+      else await container.restart({ t: 10 });
+    } catch (error) {
+      // 304: ya estaba en ese estado; no es un error para el usuario.
+      if ((error as { statusCode?: number }).statusCode !== 304) throw error;
+    }
+    const info = await container.inspect();
+    const result = { id: info.Id.slice(0, 12), name: info.Name.replace(/^\//, ''), state: info.State.Status };
+    this.realtime.emit('infra', 'infra:container', { ...result, action });
+    return result;
+  }
+
   /** Estado de un contenedor por nombre exacto, o null si no existe. */
   async containerState(containerName: string): Promise<string | null> {
     const found = await this.docker.listContainers({ all: true, filters: { name: [`^/${containerName}$`] } });

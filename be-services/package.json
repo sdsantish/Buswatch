@@ -44,7 +44,9 @@
     "class-validator": "^0.14.2",
     "compression": "^1.8.0",
     "dockerode": "^4.0.7",
+    "jose": "^5.10.0",
     "long": "^5.3.2",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.4"
@@ -59,6 +61,7 @@
     "@types/express": "^5.0.0",
     "@types/multer": "^2.3.0",
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
     "prettier": "^3.4.2",
