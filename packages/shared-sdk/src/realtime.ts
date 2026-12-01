@@ -60,6 +60,8 @@ export interface RealtimeServerEvents {
     role?: string
     durationMs: number
   }
+  /** Databases module: rows, structure or connections changed (connectionId '' = the list of connections). */
+  'postgres:changed': RoomEnvelope & { connectionId: string; database?: string }
   /** A Container App changed (deploy, scale, rollback, delete); app '' = environments. */
   'container-apps:changed': RoomEnvelope & { app: string; removed?: boolean }
   /** Progress line of a revision deploy (image, network, start, cleanup, done, failed). */

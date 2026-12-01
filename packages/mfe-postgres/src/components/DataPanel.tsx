@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookmarkPlus, ChevronLeft, ChevronRight, Code2, Play, RefreshCw, Table2, Trash2, Timer } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { BookmarkPlus, ChevronLeft, ChevronRight, Code2, Columns3, Lock, Play, Plus, RefreshCw, Table2, Trash2, Timer } from 'lucide-react'
 import { toast, useStoredState } from '@buswatch/shared-sdk'
 import { EmptyState, ErrorBanner, Pill, cx } from '@buswatch/shared-sdk/ui'
-import { PRESETS_KEY, pgApi, type Preset, type QueryResult, type TableResult } from '../api'
+import { PRESETS_KEY, dbApi, type Preset, type QueryResult, type TableResult } from '../api'
 import { ResultGrid } from './ResultGrid'
 
-export type Mode = 'table' | 'sql'
+export type Mode = 'table' | 'structure' | 'sql'
 
 const PAGE = 50
 
 export function DataPanel({
+  connectionId,
+  database,
+  readOnly,
+  reloadKey,
   mode,
   onMode,
   table,
@@ -17,7 +21,15 @@ export function DataPanel({
   selectedRow,
   onSelectRow,
   onResult,
+  onTableResult,
+  onNewRow,
+  structure,
 }: {
+  connectionId: string | null
+  database: string | null
+  readOnly: boolean
+  /** Changes when the data changed elsewhere (row edits, DDL, postgres:changed): the grid reloads quietly. */
+  reloadKey: number
   mode: Mode
   onMode: (mode: Mode) => void
   table: { schema: string; table: string } | null
@@ -25,6 +37,10 @@ export function DataPanel({
   selectedRow: number | null
   onSelectRow: (index: number | null) => void
   onResult: (result: QueryResult | null) => void
+  onTableResult: (result: TableResult | null) => void
+  onNewRow: () => void
+  /** Content of the Structure tab. */
+  structure: ReactNode
 }) {
   const [tableResult, setTableResult] = useState<TableResult | null>(null)
   const [sqlResult, setSqlResult] = useState<QueryResult | null>(null)
@@ -34,7 +50,7 @@ export function DataPanel({
   const [offset, setOffset] = useState(0)
   const [sort, setSort] = useState<{ column?: string; dir?: 'asc' | 'desc' }>({})
   const [filters, setFilters] = useState<Record<string, string>>({})
-  const [sql, setSql] = useStoredState('buswatch.postgres.draft', 'select now();')
+  const [sql, setSql] = useStoredState('buswatch.postgres.draft', 'select 1;')
   const [presets, setPresets] = useStoredState<Preset[]>(PRESETS_KEY, [])
   const filterTimer = useRef<number | null>(null)
 
@@ -46,14 +62,15 @@ export function DataPanel({
     setTableResult(null)
     onSelectRow(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table?.schema, table?.table])
+  }, [table?.schema, table?.table, database, connectionId])
 
   const loadTable = useCallback(
     async (quiet = false) => {
-      if (!table || !connected) return
+      if (!table || !connected || !connectionId || !database) return
       if (!quiet) setBusy(true)
       try {
-        const result = await pgApi.table({
+        const result = await dbApi.table(connectionId, {
+          database,
           schema: table.schema,
           table: table.table,
           limit: PAGE,
@@ -70,12 +87,12 @@ export function DataPanel({
         if (!quiet) setBusy(false)
       }
     },
-    [table, connected, offset, sort, filters],
+    [table, connected, offset, sort, filters, connectionId, database],
   )
 
   // Los filtros esperan a que el usuario deje de escribir.
   useEffect(() => {
-    if (mode !== 'table') return
+    if (mode === 'sql') return
     if (filterTimer.current) window.clearTimeout(filterTimer.current)
     filterTimer.current = window.setTimeout(() => void loadTable(), 250)
     return () => {
@@ -85,10 +102,10 @@ export function DataPanel({
 
   const runSql = useCallback(
     async (quiet = false) => {
-      if (!sql.trim() || !connected) return
+      if (!sql.trim() || !connected || !connectionId || !database) return
       if (!quiet) setBusy(true)
       try {
-        const result = await pgApi.query(sql)
+        const result = await dbApi.query(connectionId, database, sql)
         setSqlResult(result)
         setError(null)
         if (!quiet && result.truncated) toast.warning(`Showing the first ${result.rows.length} rows`, { description: 'maxRows in Settings caps the runner.' })
@@ -98,18 +115,30 @@ export function DataPanel({
         if (!quiet) setBusy(false)
       }
     },
-    [sql, connected],
+    [sql, connected, connectionId, database],
   )
 
   // Auto-refresh real cada 5 s (para ver inserciones mientras se prueban mensajes en Service Bus).
   useEffect(() => {
     if (!autoRefresh) return
-    const timer = window.setInterval(() => void (mode === 'table' ? loadTable(true) : runSql(true)), 5000)
+    const timer = window.setInterval(() => void (mode === 'sql' ? runSql(true) : loadTable(true)), 5000)
     return () => window.clearInterval(timer)
   }, [autoRefresh, mode, loadTable, runSql])
 
-  const result = mode === 'table' ? tableResult : sqlResult
+  // Changes made from the inspector, the structure tab or another tab: reload without the spinner.
+  const firstReload = useRef(true)
+  useEffect(() => {
+    if (firstReload.current) {
+      firstReload.current = false
+      return
+    }
+    if (mode !== 'sql') void loadTable(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey])
+
+  const result = mode === 'sql' ? sqlResult : tableResult
   useEffect(() => onResult(result), [result, onResult])
+  useEffect(() => onTableResult(tableResult), [tableResult, onTableResult])
 
   const savePreset = () => {
     const name = window.prompt('Preset name', sql.split('\n')[0].slice(0, 40))
@@ -124,8 +153,9 @@ export function DataPanel({
         <div className="flex rounded border border-line p-0.5" role="tablist">
           {(
             [
-              ['table', 'Table view', <Table2 key="t" size={12} />],
-              ['sql', 'Custom SQL', <Code2 key="s" size={12} />],
+              ['table', 'Data', <Table2 key="t" size={12} />],
+              ['structure', 'Structure', <Columns3 key="c" size={12} />],
+              ['sql', 'SQL', <Code2 key="s" size={12} />],
             ] as const
           ).map(([id, label, icon]) => (
             <button key={id} role="tab" aria-selected={mode === id} onClick={() => onMode(id)} className={cx('flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs', mode === id ? 'bg-raised text-fg' : 'text-faint hover:text-fg')}>
@@ -133,7 +163,13 @@ export function DataPanel({
             </button>
           ))}
         </div>
-        {mode === 'table' && table && <span className="truncate font-mono text-xs text-muted">{table.schema}.{table.table}</span>}
+        {mode !== 'sql' && table && <span className="truncate font-mono text-xs text-muted">{table.schema}.{table.table}</span>}
+        {mode === 'sql' && database && <span className="truncate font-mono text-xs text-muted">{database}</span>}
+        {readOnly && (
+          <span className="flex items-center gap-1 text-[10px] text-warn" title="Read-only connection: edit it to allow writes">
+            <Lock size={10} /> read-only
+          </span>
+        )}
         <span className="ml-auto flex items-center gap-2">
           {result && (
             <span className="font-mono text-[11px] text-muted" title="Execution time measured by the backend">
@@ -144,7 +180,12 @@ export function DataPanel({
             <input type="checkbox" checked={autoRefresh} onChange={(event) => setAutoRefresh(event.target.checked)} />
             <Timer size={12} /> 5s
           </label>
-          <button className="btn" onClick={() => void (mode === 'table' ? loadTable() : runSql())} disabled={busy || !connected || (mode === 'table' && !table)}>
+          {mode === 'table' && table && !readOnly && (
+            <button className="btn" onClick={onNewRow} disabled={!connected || !tableResult} title="Insert a row (fields on the right)">
+              <Plus size={12} /> Row
+            </button>
+          )}
+          <button className="btn" onClick={() => void (mode === 'sql' ? runSql() : loadTable())} disabled={busy || !connected || (mode !== 'sql' && !table)}>
             <RefreshCw size={12} className={cx(busy && 'animate-spin')} /> Refresh
           </button>
         </span>
@@ -180,8 +221,10 @@ export function DataPanel({
 
       {!connected ? (
         <EmptyState icon={<Table2 size={18} />} title="Not connected">The database must be reachable to browse data.</EmptyState>
-      ) : mode === 'table' && !table ? (
-        <EmptyState icon={<Table2 size={18} />} title="Pick a table">Select a table on the left to browse its rows.</EmptyState>
+      ) : mode !== 'sql' && !table ? (
+        <EmptyState icon={<Table2 size={18} />} title="Pick a table">Select a table on the left, or create one with + next to a schema.</EmptyState>
+      ) : mode === 'structure' ? (
+        structure
       ) : result && result.fields.length > 0 ? (
         <>
           <ResultGrid

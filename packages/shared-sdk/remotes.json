@@ -71,8 +71,8 @@
     "federationName": "buswatch_postgres",
     "route": "/postgres",
     "port": 5187,
-    "title": "Postgres",
-    "description": "PostgreSQL quick inspector",
+    "title": "Databases",
+    "description": "PostgreSQL, SQL Server and MySQL: browse, edit, structure and SQL",
     "category": "data",
     "icon": "table"
   },

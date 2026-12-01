@@ -1,15 +1,40 @@
 import { apiFetch, type EnsureServiceResult } from '@buswatch/shared-sdk'
 
-export interface PgStatus {
-  connected: boolean
+export type Engine = 'postgres' | 'sqlserver' | 'mysql'
+
+export interface EngineInfo {
+  label: string
+  defaultPort: number
+  azure: string
+}
+
+export interface ConnectionInput {
+  name: string
+  engine: Engine
   host: string
   port: number
-  database: string
   user: string
+  password: string
+  database: string
+  ssl: boolean
   readOnly: boolean
-  serverVersion?: string
+  containerName?: string
+}
+
+export interface Connection extends ConnectionInput {
+  id: string
+  /** MySQL: a schema is a database. */
+  supportsSchemas: boolean
+  /** Type suggestions for the table designer. */
+  types: string[]
+}
+
+export interface ConnectionStatus {
+  connected: boolean
+  version?: string
   latencyMs: number
   error?: string
+  target?: string
 }
 
 export interface TableInfo {
@@ -22,6 +47,24 @@ export interface TableInfo {
 export interface SchemaInfo {
   name: string
   tables: TableInfo[]
+}
+
+export interface ColumnInfo {
+  name: string
+  type: string
+  nullable: boolean
+  defaultValue: string | null
+  primaryKey: boolean
+  identity: boolean
+}
+
+export interface ColumnSpec {
+  name: string
+  type: string
+  nullable: boolean
+  primaryKey: boolean
+  identity: boolean
+  defaultValue?: string
 }
 
 export interface FieldInfo {
@@ -42,12 +85,13 @@ export interface QueryResult {
 export interface TableResult extends QueryResult {
   sql: string
   total: number
-  columns: Array<{ name: string; type: string }>
+  columns: ColumnInfo[]
   limit: number
   offset: number
 }
 
 export interface TableRequest {
+  database: string
   schema: string
   table: string
   limit: number
@@ -57,14 +101,47 @@ export interface TableRequest {
   filters: Array<{ column: string; value: string }>
 }
 
-const post = <T>(path: string, body: unknown) => apiFetch<T>(`/api/postgres${path}`, { method: 'POST', body: JSON.stringify(body) })
+export interface TableRef {
+  database: string
+  schema: string
+  table: string
+}
 
-export const pgApi = {
-  status: () => apiFetch<PgStatus>('/api/postgres/status'),
-  schema: () => apiFetch<{ schemas: SchemaInfo[] }>('/api/postgres/schema'),
-  table: (request: TableRequest) => post<TableResult>('/table', request),
-  query: (sql: string) => post<QueryResult>('/query', { sql }),
-  start: () => post<EnsureServiceResult>('/start', {}),
+export type RowValues = Record<string, string | null>
+
+const BASE = '/api/postgres'
+const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const conn = (id: string) => `${BASE}/connections/${encodeURIComponent(id)}`
+const query = (params: Record<string, string>) => new URLSearchParams(params).toString()
+
+export const dbApi = {
+  connections: () => apiFetch<{ engines: Record<Engine, EngineInfo>; connections: Connection[] }>(`${BASE}/connections`),
+  createConnection: (input: ConnectionInput) => apiFetch<Connection>(`${BASE}/connections`, json('POST', input)),
+  updateConnection: (id: string, input: ConnectionInput) => apiFetch<Connection>(conn(id), json('PUT', input)),
+  deleteConnection: (id: string) => apiFetch<void>(conn(id), json('DELETE')),
+  state: () => apiFetch<{ connections: Array<ConnectionInput & { id: string }> }>(`${BASE}/state`),
+  importState: (connections: Array<ConnectionInput & { id: string }>) => apiFetch<unknown>(`${BASE}/state`, json('PUT', { connections })),
+
+  status: (id: string) => apiFetch<ConnectionStatus>(`${conn(id)}/status`),
+  start: (id: string) => apiFetch<EnsureServiceResult>(`${conn(id)}/start`, json('POST', {})),
+  databases: (id: string) => apiFetch<{ databases: string[] }>(`${conn(id)}/databases`),
+  schemas: (id: string, database: string) => apiFetch<{ schemas: SchemaInfo[] }>(`${conn(id)}/schemas?${query({ database })}`),
+  columns: (id: string, ref: TableRef) => apiFetch<{ columns: ColumnInfo[] }>(`${conn(id)}/columns?${query({ ...ref })}`),
+  table: (id: string, request: TableRequest) => apiFetch<TableResult>(`${conn(id)}/table`, json('POST', request)),
+  query: (id: string, database: string, sql: string) => apiFetch<QueryResult>(`${conn(id)}/query`, json('POST', { database, sql })),
+
+  insertRow: (id: string, ref: TableRef, values: RowValues) => apiFetch<{ row: Record<string, unknown> | null }>(`${conn(id)}/rows`, json('POST', { ...ref, values })),
+  updateRow: (id: string, ref: TableRef, key: RowValues, values: RowValues) => apiFetch<{ affected: number }>(`${conn(id)}/rows`, json('PUT', { ...ref, key, values })),
+  deleteRow: (id: string, ref: TableRef, key: RowValues) => apiFetch<{ affected: number }>(`${conn(id)}/rows/delete`, json('POST', { ...ref, key })),
+
+  createDatabase: (id: string, name: string) => apiFetch<unknown>(`${conn(id)}/databases`, json('POST', { name })),
+  dropDatabase: (id: string, name: string) => apiFetch<void>(`${conn(id)}/databases/${encodeURIComponent(name)}`, json('DELETE')),
+  createSchema: (id: string, database: string, name: string) => apiFetch<unknown>(`${conn(id)}/schemas`, json('POST', { database, name })),
+  dropSchema: (id: string, database: string, name: string) => apiFetch<unknown>(`${conn(id)}/schemas/delete`, json('POST', { database, name })),
+  createTable: (id: string, database: string, schema: string, name: string, columns: ColumnSpec[]) => apiFetch<unknown>(`${conn(id)}/tables`, json('POST', { database, schema, name, columns })),
+  dropTable: (id: string, ref: TableRef) => apiFetch<unknown>(`${conn(id)}/tables/delete`, json('POST', ref)),
+  addColumn: (id: string, ref: TableRef, column: ColumnSpec) => apiFetch<unknown>(`${conn(id)}/columns`, json('POST', { ...ref, column })),
+  dropColumn: (id: string, ref: TableRef, column: string) => apiFetch<unknown>(`${conn(id)}/columns/delete`, json('POST', { ...ref, column })),
 }
 
 export interface Preset {
@@ -74,5 +151,21 @@ export interface Preset {
 }
 
 export const PRESETS_KEY = 'buswatch.postgres.presets'
+/** Connections mirrored for the workspace export/import. */
+export const STATE_KEY = 'buswatch.postgres.state'
 
 export const JSON_TYPES = new Set(['json', 'jsonb'])
+
+export const ENGINE_LABEL: Record<Engine, string> = { postgres: 'PostgreSQL', sqlserver: 'SQL Server', mysql: 'MySQL' }
+export const ENGINE_SHORT: Record<Engine, string> = { postgres: 'PG', sqlserver: 'MSSQL', mysql: 'MySQL' }
+
+/** Value shown in an edit field: NULL stays null, objects as JSON, everything else as text. */
+export function editable(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+export function errorText(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure)
+}

@@ -1,14 +1,26 @@
 # svc-postgres
 
-PostgreSQL inspector built on `pg` (Pool). Runs alone on :4007 and is also mounted in api-gateway.
+The Databases module: saved connections to PostgreSQL (`pg`), SQL Server / Azure SQL (`mssql`) and MySQL / Azure Database for MySQL (`mysql2`). Runs alone on :4007 and is also mounted in api-gateway.
 
-| Route | |
+Each engine is a driver behind the same contract (`drivers/driver.ts`). Identifiers are checked against the engine's catalog and quoted for that engine, values go as parameters, and new names and column types are validated.
+
+| Route (`/api/postgres`) | |
 | --- | --- |
-| `GET /api/postgres/status` | connected, server version, latency |
-| `GET /api/postgres/schema` | user schemas → tables/views with estimated rows and size |
-| `POST /api/postgres/table` | `{ schema, table, limit, offset, orderBy, orderDir, filters[] }`. Identifiers are checked against `pg_attribute` and quoted with `escapeIdentifier`; filter values are parameters. |
-| `POST /api/postgres/query` | free SQL, run with `statement_timeout`, `BEGIN READ ONLY` when `readOnly`, and rows capped at `maxRows` |
-| `POST /api/postgres/start` | starts `containerName` and waits until PostgreSQL accepts queries |
-| `GET/POST/DELETE /api/postgres/config` | hot config: host, port, database, user, password, ssl, statementTimeoutMs, maxRows, readOnly, containerName. A change recreates the pool. |
+| `GET connections` · `POST connections` · `PUT/DELETE connections/:id` | saved connections (`.buswatch-data/database-connections.config.json`), plus engines and type suggestions |
+| `GET/PUT state` | workspace export / import of the connections |
+| `GET connections/:id/status` · `POST connections/:id/start` | version and latency; Spin up starts the connection's container, or `docker compose up` creates it |
+| `GET connections/:id/databases` · `GET …/schemas?database=` · `GET …/columns?database&schema&table` | explorer (columns carry PK, identity, NULL and default) |
+| `POST connections/:id/table` | `{ database, schema, table, limit, offset, orderBy, orderDir, filters[] }` |
+| `POST connections/:id/query` | free SQL in a database, with the connection's read-only rules and rows capped at `maxRows` |
+| `POST/PUT connections/:id/rows` · `POST …/rows/delete` | insert (returns the row) / update / delete by primary key |
+| `POST/DELETE connections/:id/databases[/:name]` · `POST …/schemas[/delete]` · `POST …/tables[/delete]` · `POST …/columns[/delete]` | DDL |
+| `GET/POST/DELETE config` | hot config: `statementTimeoutMs`, `maxRows`, `composeFile` |
 
-Dates and times come back exactly as PostgreSQL prints them. `timestamp` without a time zone is not converted to UTC.
+How read-only works on each engine:
+- **Writes from the UI** (rows and DDL) answer 403.
+- **The SQL console**:
+  - PostgreSQL: `BEGIN READ ONLY`.
+  - SQL Server: a transaction that is always rolled back, because it has no read-only transactions.
+  - MySQL: `START TRANSACTION READ ONLY`, plus a block on statements that commit implicitly (DDL).
+
+Every change is announced as `postgres:changed`. `timestamp` values come back exactly as the engine prints them.
