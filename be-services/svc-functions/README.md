@@ -1,47 +1,14 @@
 # svc-functions
 
-Backend service for Azure Functions Admin. Provides proxy and orchestration for local Azure Functions Core Tools and Docker containers.
+Proxy to the admin API of local Azure Functions hosts. Calls leave the backend, so the browser never hits CORS and the master key never goes into a URL. Standalone on :4003 and mounted in api-gateway.
 
-## Services
+| Method | Route | Body |
+| --- | --- | --- |
+| POST | `/api/functions/host/status` | `{ host, port, masterKey? }` → state, version, latency, or Offline with a hint |
+| POST | `/api/functions/host/functions` | same → normalised triggers |
+| POST | `/api/functions/invoke/admin` | `+ { functionName, input? }` → `POST /admin/functions/{name}` |
+| POST | `/api/functions/invoke/http` | `+ { method, path, headers?, body? }` |
+| POST | `/api/functions/host/start-container` | `{ containerName }` (Docker) |
+| GET/POST/DELETE | `/api/functions/config` | hot config: `requestTimeoutMs`, `statusPollMs` |
 
-- **FunctionsAdminService**: Proxy calls to `/admin/*` endpoints with configurable timeouts.
-- **HotConfigService**: Persistent storage for Function Host configurations in `.buswatch-data/functions.config.json`.
-- **DockerOrchestratorService**: Container lifecycle management (start, stop).
-
-## Development
-
-```bash
-# Watch mode (auto-rebuild)
-pnpm --filter @buswatch/be-services dev:functions
-
-# Or as part of the gateway
-pnpm --filter @buswatch/be-services dev
-
-# Build
-pnpm --filter @buswatch/be-services build:functions
-```
-
-## API
-
-Controller: `FunctionsController` at `/api/functions`
-
-All requests accept a body with:
-- `host`: string (e.g., "localhost")
-- `port`: number (e.g., 7071)
-- `masterKey?`: string (optional Azure Functions master key)
-
-**Endpoints:**
-
-- `POST /host-status` → `{ status: 'Running' | 'Offline', version?, processUptime?, error? }`
-- `POST /functions` → `AzureFunction[]`
-- `POST /invoke-timer` → `{ statusCode, responseTime, body, headers }`
-- `POST /invoke-http` → `{ statusCode, responseTime, body, headers }`
-- `POST /start-container` → `{ success: boolean, error?: string }`
-- `GET /config` → `FunctionHostConfigFile[]`
-- `POST /config/add` → `FunctionHostConfigFile`
-- `POST /config/update` → `{ success: true }`
-- `POST /config/delete` → `{ success: true }`
-
-## Configuration
-
-Host configs persist at `/data/functions.config.json` (or `$BUSWATCH_DATA_DIR/functions.config.json`). No code changes needed to add or update hosts.
+The host list is client state (workspace), so these routes take the host in the body.

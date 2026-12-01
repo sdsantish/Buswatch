@@ -1,43 +1,16 @@
 # @buswatch/mfe-functions
 
-Azure Functions Admin Module (Microfrontend). Manages local Azure Functions Core Tools and Docker containers through a 3-column workspace interface.
+Remote for local Azure Functions hosts (Core Tools `func start`, `mvn azure-functions:run` or a container). Port 5183, route `/functions`.
 
-## Features
-
-- **Host Management (Left Column)**: Register and select Function Hosts (localhost:port).
-- **Control Panel (Center Column)**: View functions, monitor host status, and filter by name/trigger type.
-- **Invoker (Right Column)**: JSON payload editor for testing functions and execution history.
-- **Real Data Only**: All metrics and actions connect to actual Azure Functions runtime endpoints.
-
-## Development
+- **Hosts**: saved in `buswatch.functions.hosts` (exported with the workspace) and polled through `/admin/host/status` every `statusPollMs`. A host with a Docker container name gets a **Start** button when it is offline.
+- **Functions**: one card per function from `/admin/functions`, with the trigger detail (cron, queue/topic, blob path, route). Service Bus triggers open the queue or subscription in Service Bus; blob triggers open the container in Storage.
+- **Run**: HTTP functions are called with any method, path, headers and body. Other triggers run through `POST /admin/functions/{name}` (Timer: "Trigger now"). The response inspector shows status, time, size, headers and body. The session history keeps the last 100 calls.
+- When a global trace is active, HTTP calls can send it as `x-correlation-id`.
+- Deep link: `/functions?host=<id>&fn=<name>`.
 
 ```bash
-# Standalone dev server on http://localhost:5183
-pnpm --filter @buswatch/mfe-functions dev
-
-# Type check
-pnpm --filter @buswatch/mfe-functions typecheck
-
-# Build
+pnpm --filter @buswatch/mfe-functions dev     # standalone, proxies /api to BACKEND_URL (default :4000)
 pnpm --filter @buswatch/mfe-functions build
 ```
 
-## Module Federation
-
-Exposed as a remote at `/functions` on port 5183. Consumes from `@buswatch/shared-sdk` (react, react-dom singleton shares).
-
-## API Endpoints
-
-Backend endpoints at `/api/functions`:
-
-- `POST /host-status` — Query function app runtime status
-- `POST /functions` — List all functions in a host
-- `POST /invoke-timer` — Trigger a timer-triggered function
-- `POST /invoke-http` — Execute an HTTP-triggered function
-- `POST /start-container` — Start a Docker container by name
-- `GET /config` — Load persisted host configurations
-- `POST /config/add` — Register a new Function Host
-- `POST /config/update` — Update a Function Host
-- `POST /config/delete` — Remove a Function Host
-
-Configuration persists in `.buswatch-data/functions.config.json` (hot reload, no restart needed).
+Backend: `be-services/svc-functions` (`/api/functions/*`).

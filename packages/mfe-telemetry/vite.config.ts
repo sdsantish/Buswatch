@@ -1,24 +1,5 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import federation from '@originjs/vite-plugin-federation';
+import { defineConfig } from 'vite'
+import { defineRemoteConfig } from '@buswatch/shared-sdk/vite'
 
-export default defineConfig({
-  plugins: [
-    react(),
-    federation({
-      name: 'mfe_telemetry',
-      filename: 'remoteEntry.js',
-      exposes: {
-        './App': './src/App.tsx',
-      },
-      shared: ['react', 'react-dom', 'react-router-dom', 'zustand', '@buswatch/shared-sdk'],
-    }),
-  ],
-  server: {
-    port: 5184,
-  },
-  build: {
-    outDir: 'dist',
-    target: 'ES2020',
-  },
-});
+// Remote de Module Federation: expone ./App en el puerto asignado en shared-sdk/remotes.json.
+export default defineConfig(defineRemoteConfig({ id: 'telemetry' }))

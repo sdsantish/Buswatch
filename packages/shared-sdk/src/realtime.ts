@@ -41,6 +41,11 @@ export interface RealtimeServerEvents {
     action: 'uploaded' | 'created' | 'deleted' | 'metadata' | 'container-created' | 'container-deleted'
     names: string[]
   }
+  /** Acción start/stop/restart sobre un contenedor (DockerOrchestratorService.containerAction). */
+  'infra:container': RoomEnvelope & { id: string; name: string; state: string; action: 'start' | 'stop' | 'restart' }
+  /** Lote recibido en /v2/track, ya normalizado (el tipo vive en mfe-telemetry). */
+  'telemetry:items': RoomEnvelope & { items: unknown[] }
+  'telemetry:cleared': RoomEnvelope & { removed: number }
   /** Cambio de estado del emulador (se publica solo al cambiar). */
   'sb:status': RoomEnvelope & {
     status: 'up' | 'down'
