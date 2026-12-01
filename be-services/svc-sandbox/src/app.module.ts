@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common'
-import { SandboxModule } from './sandbox.module'
+import { Module } from '@nestjs/common';
+import { SharedBackendModule } from '@buswatch/shared-backend';
+import { SandboxModule } from './index.js';
 
-@Module({
-  imports: [SandboxModule],
-})
-export class AppModule {}
+/** Proceso independiente de svc-sandbox (despliegue por separado). */
+@Module({ imports: [SharedBackendModule, SandboxModule] })
+export class SandboxAppModule {}

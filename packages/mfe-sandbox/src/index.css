@@ -1,26 +1,7 @@
-@import 'tailwindcss/base';
-@import 'tailwindcss/components';
-@import 'tailwindcss/utilities';
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(51 65 85) transparent;
-}
-
-*::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  background-color: rgb(51 65 85);
-  border-radius: 4px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(71 85 105);
-}
+/*
+ * Estilos del módulo. Sin @tailwind base: cuando el módulo está montado en el shell, el
+ * documento (preflight, fondo, tipografía) es del shell. El modo standalone agrega standalone.css.
+ */
+@import '@buswatch/shared-sdk/styles.css';
+@tailwind components;
+@tailwind utilities;

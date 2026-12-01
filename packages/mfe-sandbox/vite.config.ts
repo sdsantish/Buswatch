@@ -1,21 +1,5 @@
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import federation from '@module-federation/vite'
+import { defineRemoteConfig } from '@buswatch/shared-sdk/vite'
 
-export default defineConfig({
-  plugins: [
-    react(),
-    federation({
-      name: 'mfe-sandbox',
-      filename: 'remoteEntry.js',
-      exposes: { './App': './src/App' },
-      shared: {
-        react: { singleton: true, requiredVersion: false },
-        'react-dom': { singleton: true, requiredVersion: false },
-        '@buswatch/shared-sdk': { singleton: true, requiredVersion: false },
-      },
-    }),
-  ],
-  server: { port: 5188 },
-  build: { target: 'esnext' },
-})
+// Remote de Module Federation: expone ./App en el puerto asignado en shared-sdk/remotes.json.
+export default defineConfig(defineRemoteConfig({ id: 'sandbox' }))

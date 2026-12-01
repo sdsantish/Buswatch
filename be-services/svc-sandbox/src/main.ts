@@ -1,13 +1,6 @@
-import { NestFactory } from '@nestjs/core'
-import { AppModule } from './app.module'
+import 'reflect-metadata';
+import { bootstrapService } from '@buswatch/shared-backend';
+import { SandboxAppModule } from './app.module.js';
+import { SANDBOX_RAW_ROUTES } from './index.js';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule)
-  app.enableCors()
-  await app.listen(4008, '0.0.0.0')
-  console.log('🧪 Sandbox service listening on port 4008')
-  console.log('📡 Mock APIs: http://localhost:4008/mock/*')
-  console.log('📡 Webhook Dispatch: http://localhost:4008/api/sandbox/webhooks/dispatch')
-}
-
-bootstrap()
+await bootstrapService(SandboxAppModule, { name: 'svc-sandbox', port: 4008, rawBodyRoutes: SANDBOX_RAW_ROUTES });

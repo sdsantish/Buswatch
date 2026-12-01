@@ -1,0 +1,62 @@
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Coincidencia de rutas mock: segmentos literales, ":param" (un segmento) y "*" (el resto).
+ * Devuelve los parámetros capturados y una puntuación: más literales = más específica.
+ */
+export function matchPath(pattern: string, path: string): { params: Record<string, string>; score: number } | null {
+  const patternParts = pattern.split('/').filter(Boolean);
+  const pathParts = path.split('/').filter(Boolean);
+  const params: Record<string, string> = {};
+  let score = 0;
+  for (let index = 0; index < patternParts.length; index += 1) {
+    const part = patternParts[index];
+    if (part === '*') {
+      params['*'] = pathParts.slice(index).map(decodeURIComponent).join('/');
+      return { params, score };
+    }
+    const value = pathParts[index];
+    if (value === undefined) return null;
+    if (part.startsWith(':')) {
+      params[part.slice(1)] = decodeURIComponent(value);
+      score += 1;
+    } else if (part === value) {
+      score += 3;
+    } else {
+      return null;
+    }
+  }
+  return pathParts.length === patternParts.length ? { params, score: score + 1 } : null;
+}
+
+export interface TemplateContext {
+  params: Record<string, string>;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+function lookup(source: unknown, path: string[]): unknown {
+  let current = source;
+  for (const key of path) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+/** {{request.params.id}}, {{request.query.x}}, {{request.headers.x}}, {{request.body.a.b}}, {{uuid}}, {{now}}, {{timestamp}}. */
+export function renderTemplate(template: string, context: TemplateContext): string {
+  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (match, expression: string) => {
+    if (expression === 'uuid') return randomUUID();
+    if (expression === 'now') return new Date().toISOString();
+    if (expression === 'timestamp') return String(Date.now());
+    const [root, section, ...rest] = expression.split('.');
+    if (root !== 'request' || !section) return match;
+    const source = section === 'params' ? context.params : section === 'query' ? context.query : section === 'headers' ? context.headers : section === 'body' ? context.body : undefined;
+    if (source === undefined) return match;
+    const value = rest.length ? lookup(source, section === 'headers' ? rest.map((key) => key.toLowerCase()) : rest) : source;
+    if (value === undefined) return '';
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  });
+}

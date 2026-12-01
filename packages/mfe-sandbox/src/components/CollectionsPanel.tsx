@@ -1,0 +1,204 @@
+import { useState, type FormEvent } from 'react'
+import { Copy, Folder, Plus, Search, Send, Trash2, X } from 'lucide-react'
+import { copyText, toast } from '@buswatch/shared-sdk'
+import { ConfirmDialog, Highlight, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { newScenario, sandboxApi, statusTone, type Integration, type SandboxState } from '../api'
+
+export type Selection = { kind: 'endpoint' | 'webhook'; id: string } | null
+
+export function CollectionsPanel({
+  state,
+  mockBase,
+  selection,
+  onSelect,
+  onChange,
+}: {
+  state?: SandboxState
+  mockBase: string
+  selection: Selection
+  onSelect: (selection: Selection) => void
+  onChange: (next: SandboxState) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [toDelete, setToDelete] = useState<Integration | null>(null)
+  const q = query.trim().toLowerCase()
+
+  const run = async <T,>(task: () => Promise<SandboxState>, success?: string, after?: (next: SandboxState) => T) => {
+    try {
+      const next = await task()
+      onChange(next)
+      if (success) toast.success(success)
+      after?.(next)
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const addEndpoint = (integration: Integration) => {
+    const scenario = newScenario()
+    const existing = state?.endpoints.filter((endpoint) => endpoint.integrationId === integration.id).length ?? 0
+    void run(
+      () => sandboxApi.createEndpoint({ integrationId: integration.id, method: 'POST', path: `/new-endpoint-${existing + 1}`, scenarios: [scenario], activeScenarioId: scenario.id }),
+      `Endpoint added to ${integration.name}`,
+      (next) => {
+        const created = next.endpoints.filter((endpoint) => endpoint.integrationId === integration.id).at(-1)
+        if (created) onSelect({ kind: 'endpoint', id: created.id })
+      },
+    )
+  }
+
+  const addWebhook = (integration: Integration) => {
+    void run(
+      () => sandboxApi.createWebhook({ integrationId: integration.id, name: 'New webhook', method: 'POST', url: 'http://localhost:8080/api/webhooks/incoming', headers: { 'X-Event-Type': 'test.event' }, body: '{\n  "event": "test.event",\n  "id": "{{uuid}}"\n}' }),
+      `Webhook added to ${integration.name}`,
+      (next) => {
+        const created = next.webhooks.filter((webhook) => webhook.integrationId === integration.id).at(-1)
+        if (created) onSelect({ kind: 'webhook', id: created.id })
+      },
+    )
+  }
+
+  return (
+    <aside className="flex w-[300px] shrink-0 flex-col border-r border-line bg-surface">
+      <div className="space-y-2 p-3">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <span className="label">Integrations</span>
+            <Pill>{state?.integrations.length ?? 0}</Pill>
+          </span>
+          <button className="icon-btn h-6 w-6" onClick={() => setCreating((value) => !value)} title="New integration" aria-label="New integration">
+            {creating ? <X size={13} /> : <Plus size={13} />}
+          </button>
+        </div>
+        {creating && (
+          <NewIntegration
+            onCancel={() => setCreating(false)}
+            onSubmit={(input) => void run(() => sandboxApi.createIntegration(input), `${input.name} created`, () => setCreating(false))}
+          />
+        )}
+        <div className="relative">
+          <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ghost" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && setQuery('')} placeholder="Filter routes and webhooks" className="input pl-7" spellCheck={false} />
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {state?.integrations.length === 0 && <p className="px-2 text-[11px] text-faint">No integrations. Create one per external system you need to simulate.</p>}
+        {state?.integrations.map((integration) => {
+          const endpoints = state.endpoints.filter((endpoint) => endpoint.integrationId === integration.id && (!q || `${endpoint.method} ${endpoint.path} ${integration.namespace}`.toLowerCase().includes(q)))
+          const webhooks = state.webhooks.filter((webhook) => webhook.integrationId === integration.id && (!q || `${webhook.name} ${webhook.url}`.toLowerCase().includes(q)))
+          if (q && !endpoints.length && !webhooks.length && !integration.name.toLowerCase().includes(q)) return null
+          return (
+            <section key={integration.id} className="mb-3">
+              <div className="group flex items-center gap-1.5 px-1 py-1">
+                <Folder size={12} className="text-faint" />
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg" title={integration.description}>{integration.name}</span>
+                <span className="font-mono text-[10px] text-ghost">/{integration.namespace}</span>
+                <button className="icon-btn h-5 w-5 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => setToDelete(integration)} aria-label={`Delete ${integration.name}`}>
+                  <Trash2 size={11} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between px-1 pt-1">
+                <span className="text-[10px] uppercase tracking-wide text-ghost">Inbound mocks</span>
+                <button className="text-[10px] text-faint hover:text-fg" onClick={() => addEndpoint(integration)}>+ endpoint</button>
+              </div>
+              {endpoints.map((endpoint) => {
+                const active = selection?.kind === 'endpoint' && selection.id === endpoint.id
+                const url = `${mockBase}/${integration.namespace}${endpoint.path}`
+                const scenario = endpoint.scenarios.find((item) => item.id === endpoint.activeScenarioId)
+                return (
+                  <div key={endpoint.id} className={cx('group rounded px-1.5 py-1', active ? 'bg-act-soft' : 'hover:bg-raised')}>
+                    <button onClick={() => onSelect({ kind: 'endpoint', id: endpoint.id })} className="flex w-full min-w-0 items-center gap-1.5 text-left">
+                      <span className="w-11 shrink-0 font-mono text-[10px] text-[#93C5FD]">{endpoint.method}</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg" title={url}>
+                        <Highlight text={endpoint.path} query={q} />
+                      </span>
+                    </button>
+                    <div className="mt-1 flex items-center gap-1 pl-12">
+                      <select
+                        className="h-6 min-w-0 flex-1 rounded border border-line bg-base px-1 text-[11px] text-fg"
+                        value={endpoint.activeScenarioId}
+                        onChange={(event) => void run(() => sandboxApi.activate(endpoint.id, event.target.value), `${endpoint.path} → ${endpoint.scenarios.find((item) => item.id === event.target.value)?.name}`)}
+                        aria-label={`Active scenario of ${endpoint.method} ${endpoint.path}`}
+                      >
+                        {endpoint.scenarios.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.mode === 'close' ? 'drop' : item.status} · {item.name}
+                          </option>
+                        ))}
+                      </select>
+                      {scenario && <Pill tone={scenario.mode === 'close' ? 'danger' : statusTone(scenario.status)}>{scenario.mode === 'close' ? 'drop' : scenario.status}</Pill>}
+                      <button className="icon-btn h-6 w-6" onClick={() => void copyText(url, 'Mock URL copied')} title={`Copy ${url}`} aria-label="Copy mock URL">
+                        <Copy size={11} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+
+              <div className="flex items-center justify-between px-1 pt-2">
+                <span className="text-[10px] uppercase tracking-wide text-ghost">Outbound webhooks</span>
+                <button className="text-[10px] text-faint hover:text-fg" onClick={() => addWebhook(integration)}>+ webhook</button>
+              </div>
+              {webhooks.map((webhook) => {
+                const active = selection?.kind === 'webhook' && selection.id === webhook.id
+                return (
+                  <button
+                    key={webhook.id}
+                    onClick={() => onSelect({ kind: 'webhook', id: webhook.id })}
+                    className={cx('flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1.5 text-left', active ? 'bg-act-soft' : 'hover:bg-raised')}
+                  >
+                    <Send size={11} className="shrink-0 text-[#C4B5FD]" />
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-fg" title={`${webhook.method} ${webhook.url}`}>
+                      <Highlight text={webhook.name} query={q} />
+                    </span>
+                    <span className="font-mono text-[10px] text-faint">{webhook.method}</span>
+                  </button>
+                )
+              })}
+            </section>
+          )
+        })}
+      </div>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete integration"
+        confirmLabel="Delete"
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => {
+          const target = toDelete
+          setToDelete(null)
+          if (target) void run(() => sandboxApi.deleteIntegration(target.id), `${target.name} deleted`, () => onSelect(null))
+        }}
+      >
+        Delete <span className="text-fg">{toDelete?.name}</span> with its {state?.endpoints.filter((item) => item.integrationId === toDelete?.id).length ?? 0} endpoint(s) and {state?.webhooks.filter((item) => item.integrationId === toDelete?.id).length ?? 0} webhook(s)? Calls to /mock/{toDelete?.namespace}/… start returning 404.
+      </ConfirmDialog>
+    </aside>
+  )
+}
+
+function NewIntegration({ onSubmit, onCancel }: { onSubmit: (input: { name: string; namespace: string; description?: string }) => void; onCancel: () => void }) {
+  const [name, setName] = useState('')
+  const [namespace, setNamespace] = useState('')
+  const [touched, setTouched] = useState(false)
+  const slug = touched ? namespace : name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63)
+  const error = slug && !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(slug) ? 'Namespace: lowercase letters, digits, "-" or "_"' : null
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (name.trim() && slug && !error) onSubmit({ name: name.trim(), namespace: slug })
+  }
+  return (
+    <form onSubmit={submit} className="space-y-1.5 rounded border border-line bg-base p-2" onKeyDown={(event) => event.key === 'Escape' && onCancel()}>
+      <input className="input" placeholder="External system name" value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+      <div className="flex items-center gap-1 font-mono text-[11px] text-faint">
+        /mock/
+        <input className="input flex-1 font-mono" value={slug} onChange={(event) => (setTouched(true), setNamespace(event.target.value.toLowerCase()))} placeholder="namespace" spellCheck={false} />
+      </div>
+      {error && <p className="text-[11px] text-[#FCA5A5]">{error}</p>}
+      <button type="submit" className="btn btn-primary w-full justify-center" disabled={!name.trim() || !slug || Boolean(error)}>Create integration</button>
+    </form>
+  )
+}

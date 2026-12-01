@@ -1,8 +1,2 @@
-export * from './types'
-export * from './dto/sandbox.dto'
-export * from './services/hot-config.service'
-export * from './services/mock-router.service'
-export * from './services/webhook-dispatcher.service'
-export * from './controllers/sandbox.controller'
-export * from './controllers/webhook.controller'
-export * from './sandbox.module'
+export { SandboxModule } from './sandbox/sandbox.module.js';
+export { SANDBOX_RAW_ROUTES } from './sandbox/sandbox.controller.js';

@@ -50,6 +50,10 @@ export interface RealtimeServerEvents {
   'gateway:traffic': RoomEnvelope & { entry: unknown }
   'gateway:token': RoomEnvelope & { entry: unknown }
   'gateway:cleared': RoomEnvelope & { kind: 'traffic' | 'tokens' | 'all' }
+  /** Intercambio del sandbox (mock entrante o webhook saliente; el tipo vive en mfe-sandbox). */
+  'sandbox:traffic': RoomEnvelope & { entry: unknown }
+  'sandbox:cleared': RoomEnvelope
+  'sandbox:state': RoomEnvelope & { integrations: number; endpoints: number; webhooks: number }
   /** Cambió el contenido de Key Vault / App Configuration local. */
   'vault:changed': RoomEnvelope & { action: string; ids: string[] }
   /** Cambiaron las App Registrations, APIs o Subscription Keys. */
