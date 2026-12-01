@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Boxes, ExternalLink, History, Layers, Lock, Power, RotateCcw, ScrollText, Trash2, Undo2 } from 'lucide-react'
+import { Boxes, ExternalLink, Hammer, History, Layers, Lock, Power, RotateCcw, ScrollText, Trash2, Undo2 } from 'lucide-react'
 import { copyText, formatDateTime, formatRelative, toast, useNow } from '@buswatch/shared-sdk'
 import { ConfirmDialog, EmptyState, ErrorBanner, Pill, cx } from '@buswatch/shared-sdk/ui'
 import { STATUS_LABEL, acaApi, shortRevision, type AppDetail, type AppStatus, type Revision } from '../api'
@@ -83,6 +83,7 @@ export function AppOverview({
     }
   }
 
+  const activeRevision = app.revisions.find((revision) => revision.active)
   const active = app.containers.filter((replica) => replica.revision === app.activeRevision)
   const others = app.containers.filter((replica) => replica.revision !== app.activeRevision)
   const provisioning = app.status === 'provisioning'
@@ -96,6 +97,16 @@ export function AppOverview({
           <Pill tone={STATUS_TONE[app.status]}>{STATUS_LABEL[app.status]}</Pill>
           <span className="font-mono text-[11px] text-faint">{app.environment}</span>
           <span className="flex-1" />
+          {activeRevision?.template.source === 'project' && (
+            <button
+              className="btn h-7 px-2"
+              disabled={busy !== null || provisioning}
+              onClick={() => void run('rebuild', () => acaApi.createRevision(app.name, activeRevision.template), `Rebuilding ${app.name} from ${activeRevision.template.project?.path}`)}
+              title={`Runs the pre-build (${activeRevision.template.project?.prebuild || 'none'}), docker build and deploys a new revision with the same configuration`}
+            >
+              <Hammer size={12} /> Rebuild &amp; deploy
+            </button>
+          )}
           <button className="btn h-7 px-2" disabled={busy !== null || provisioning || app.replicas.running === 0} onClick={() => void run('restart', () => acaApi.restart(app.name), `${app.name} restarted`)} title="docker restart every replica of the active revision">
             <RotateCcw size={12} className={cx(busy === 'restart' && 'animate-spin')} /> Restart
           </button>
@@ -168,8 +179,8 @@ export function AppOverview({
               {app.revisions.map((revision) => (
                 <tr key={revision.name} className="group border-b border-line align-middle hover:bg-surface">
                   <td className="py-1.5 font-mono text-fg" title={revision.name}>{shortRevision(revision.name)}</td>
-                  <td className="truncate py-1.5 font-mono text-muted" title={revision.template.source === 'dockerfile' ? `${revision.image ?? ''} ← ${revision.template.dockerfile}` : revision.image ?? revision.template.image}>
-                    {revision.image ?? revision.template.image ?? revision.template.dockerfile}
+                  <td className="truncate py-1.5 font-mono text-muted" title={revision.template.source === 'project' ? `${revision.image ?? ''} ← ${revision.template.project?.path} (${revision.template.project?.dockerfile})` : revision.template.source === 'dockerfile' ? `${revision.image ?? ''} ← ${revision.template.dockerfile}` : revision.image ?? revision.template.image}>
+                    {revision.image ?? revision.template.image ?? revision.template.dockerfile ?? revision.template.project?.path}
                   </td>
                   <td className="py-1.5">
                     {revision.active ? (
@@ -251,7 +262,10 @@ export function AppOverview({
                         <td className="truncate py-1.5 font-mono text-fg" title={replica.name}>{replica.name}</td>
                         <td className="py-1.5 font-mono text-muted">{replica.id}</td>
                         <td className="py-1.5 font-mono text-muted">{replica.ip ?? '—'}</td>
-                        <td className={cx('py-1.5', replica.state === 'running' ? 'text-ok' : 'text-[#FCA5A5]')} title={replica.error}>{replica.status}</td>
+                        <td className={cx('py-1.5', replica.state === 'running' && !replica.restartCount ? 'text-ok' : replica.state === 'running' ? 'text-warn' : 'text-[#FCA5A5]')} title={replica.error ?? (replica.restartCount ? `Docker restarted it ${replica.restartCount} time(s)` : undefined)}>
+                          {replica.status}
+                          {replica.restartCount ? ` · ${replica.restartCount}↻` : ''}
+                        </td>
                         <td className="py-1.5 text-muted">{replica.startedAt ? formatRelative(replica.startedAt, now).replace(' ago', '') : '—'}</td>
                         <td className="py-1.5 font-mono text-muted">{replica.stats ? `${replica.stats.cpuPercent.toFixed(2)}%` : '—'}</td>
                         <td className="py-1.5 font-mono text-muted">{replica.stats ? `${replica.stats.memoryMb.toFixed(1)} MB` : '—'}</td>
@@ -286,7 +300,7 @@ export function AppOverview({
         }}
       >
         {confirm === 'delete'
-          ? `Delete ${app.name}? Its replicas are removed and its ${app.revisions.length} revision(s) are forgotten. Images stay in Docker.`
+          ? `Delete ${app.name}? Its replicas are removed, its ${app.revisions.length} revision(s) are forgotten, and the images Buswatch built for it are deleted. Pulled images stay in Docker.`
           : `Remove every replica of ${app.name}? The app, its revisions and its ingress port are kept.`}
       </ConfirmDialog>
     </main>

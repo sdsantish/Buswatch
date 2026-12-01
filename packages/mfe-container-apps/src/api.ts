@@ -16,8 +16,41 @@ export interface Ingress {
   hostPort?: number
 }
 
+export interface ProjectSource {
+  path: string
+  /** Relative Dockerfile, or @buswatch/quarkus-jvm / @buswatch/java-jar (generated outside the repo). */
+  dockerfile: string
+  prebuild?: string
+  javaHome?: string
+  /** Re-read on every deploy; the variables defined in the portal win over it. */
+  envFile?: string
+  javaRelease?: number
+}
+
+export interface DockerfileOption {
+  id: string
+  label: string
+  prebuild: string
+  note?: string
+  port?: number
+}
+
+export interface ProjectInfo {
+  path: string
+  name: string
+  kind: 'quarkus' | 'spring-boot' | 'maven' | 'node' | 'docker'
+  javaRelease?: number
+  dockerfiles: DockerfileOption[]
+  recommended?: string
+  envFiles: string[]
+  jdks: Array<{ home: string; major: number; version: string }>
+  javaHome?: string
+  port?: number
+}
+
 export interface RevisionTemplate {
-  source: 'image' | 'dockerfile'
+  source: 'image' | 'dockerfile' | 'project'
+  project?: ProjectSource
   image?: string
   dockerfile?: string
   context?: string
@@ -70,6 +103,7 @@ export interface Replica {
   ip?: string
   hostPort?: number
   image: string
+  restartCount?: number
   stats?: { cpuPercent: number; memoryMb: number }
 }
 
@@ -105,6 +139,7 @@ export const acaApi = {
   scale: (name: string, replicas: number) => apiFetch<AppSummary>(`${BASE}/apps/${name}/scale`, json('POST', { replicas })),
   restart: (name: string) => apiFetch<{ ok: boolean }>(`${BASE}/apps/${name}/restart`, json('POST')),
   remove: (name: string) => apiFetch<void>(`${BASE}/apps/${name}`, json('DELETE')),
+  detect: (path: string) => apiFetch<ProjectInfo>(`${BASE}/detect`, json('POST', { path })),
   images: () => apiFetch<string[]>(`${BASE}/images`),
   secrets: () => apiFetch<string[]>(`${BASE}/secrets`),
   state: () => apiFetch<WorkspaceState>(`${BASE}/state`),
@@ -130,5 +165,5 @@ export function shortRevision(name?: string): string {
 }
 
 export function emptyTemplate(): RevisionTemplate {
-  return { source: 'image', image: '', env: [], ingress: { enabled: true, external: true, targetPort: 80 }, resources: {} }
+  return { source: 'project', env: [], ingress: { enabled: true, external: true, targetPort: 8080 }, resources: {} }
 }

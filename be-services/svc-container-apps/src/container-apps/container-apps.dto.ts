@@ -78,10 +78,54 @@ export class ResourcesDto {
   cpus?: number;
 }
 
+/** A project folder on this machine: optional pre-build on the host, then docker build. */
+export class ProjectSourceDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(1024)
+  path!: string;
+
+  /** Dockerfile relative to the project, or @buswatch/quarkus-jvm / @buswatch/java-jar (generated). */
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1024)
+  dockerfile!: string;
+
+  /** Command run in the project folder before docker build (e.g. mvnw.cmd package -DskipTests). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  prebuild?: string;
+
+  /** JDK for the pre-build (JAVA_HOME and PATH). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  javaHome?: string;
+
+  /** Env file relative to the project (e.g. pipelines/config/dev.env), re-read on every deploy. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  envFile?: string;
+
+  /** Java release for the generated Dockerfiles' runtime image. */
+  @IsOptional()
+  @IsInt()
+  @Min(8)
+  @Max(99)
+  javaRelease?: number;
+}
+
 /** Everything that defines a revision: changing any of it creates a new one. */
 export class RevisionTemplateDto {
-  @IsIn(['image', 'dockerfile'])
-  source!: 'image' | 'dockerfile';
+  @IsIn(['image', 'dockerfile', 'project'])
+  source!: 'image' | 'dockerfile' | 'project';
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProjectSourceDto)
+  project?: ProjectSourceDto;
 
   /** Image reference (source=image), e.g. mcr.microsoft.com/k8se/quickstart:latest or my-service:local. */
   @IsOptional()
@@ -132,6 +176,13 @@ export class CreateAppDto {
   @ValidateNested()
   @Type(() => RevisionTemplateDto)
   template!: RevisionTemplateDto;
+}
+
+export class DetectProjectDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(1024)
+  path!: string;
 }
 
 export class ScaleDto {

@@ -29,6 +29,17 @@ export class ContainerAppsConfigDto {
   @Max(600_000)
   startTimeoutMs!: number;
 
+  /** Identity & Gateway as seen from this backend: it provides IDENTITY_HEADER. */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  identityUrl!: string;
+
+  /**
+   * Managed identity endpoint as seen from the replicas (IDENTITY_ENDPOINT, as Azure Container Apps
+   * injects it). Empty = the identityUrl port on host.docker.internal.
+   */
+  @IsString()
+  replicaIdentityEndpoint!: string;
+
   /** Base URL of Key Vault (svc-vault) used to resolve secret references when a revision starts. */
   @IsUrl({ require_tld: false, require_protocol: true })
   vaultUrl!: string;
@@ -50,6 +61,8 @@ export class ContainerAppsConfigService extends HotConfigService<ContainerAppsCo
       maxReplicas: Number(process.env.CONTAINER_APPS_MAX_REPLICAS ?? 5),
       startTimeoutMs: Number(process.env.CONTAINER_APPS_START_TIMEOUT_MS ?? 60_000),
       vaultUrl: process.env.CONTAINER_APPS_VAULT_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
+      identityUrl: process.env.CONTAINER_APPS_IDENTITY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
+      replicaIdentityEndpoint: process.env.CONTAINER_APPS_REPLICA_IDENTITY_ENDPOINT ?? '',
     };
   }
 

@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { DockerOrchestratorService } from '@buswatch/shared-backend';
 import { ContainerAppsService, type ContainerApp, type ReplicaInfo } from './container-apps.service.js';
-import { APP_NAME, CreateAppDto, CreateEnvironmentDto, ImportStateDto, RevisionTemplateDto, ScaleDto } from './container-apps.dto.js';
+import { APP_NAME, CreateAppDto, CreateEnvironmentDto, DetectProjectDto, ImportStateDto, RevisionTemplateDto, ScaleDto } from './container-apps.dto.js';
+import { detectProject } from './project.js';
 import { IngressService } from './ingress.service.js';
 
 type AppStatus = 'running' | 'degraded' | 'scaled-to-0' | 'provisioning' | 'failed';
@@ -140,6 +141,17 @@ export class ContainerAppsController {
   @HttpCode(204)
   async remove(@Param('name') name: string) {
     await this.apps.deleteApp(checkName(name));
+  }
+
+  /** Local project: Dockerfiles, generated options, pre-build, port, env files and a matching JDK. */
+  @Post('detect')
+  @HttpCode(200)
+  detect(@Body() dto: DetectProjectDto) {
+    try {
+      return detectProject(dto.path);
+    } catch (error) {
+      throw new BadRequestException((error as Error).message);
+    }
   }
 
   @Get('images')

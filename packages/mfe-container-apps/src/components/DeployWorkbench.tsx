@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ClipboardPaste, KeyRound, Plus, Rocket, Trash2 } from 'lucide-react'
+import { ClipboardPaste, FolderOpen, KeyRound, Plus, Rocket, Trash2 } from 'lucide-react'
 import { toast } from '@buswatch/shared-sdk'
 import { ErrorBanner, cx } from '@buswatch/shared-sdk/ui'
-import { APP_NAME, acaApi, emptyTemplate, shortRevision, type AppDetail, type EnvVar, type Environment, type RevisionTemplate } from '../api'
+import { APP_NAME, acaApi, emptyTemplate, shortRevision, type AppDetail, type EnvVar, type Environment, type ProjectInfo, type RevisionTemplate } from '../api'
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/
 
@@ -66,7 +66,45 @@ export function DeployWorkbench({
   const [pasting, setPasting] = useState(false)
   const [pasted, setPasted] = useState('')
   const [busy, setBusy] = useState(false)
+  const [projectPath, setProjectPath] = useState(initial.project?.path ?? '')
+  const [project, setProject] = useState<ProjectInfo | null>(null)
+  const [detectError, setDetectError] = useState<string | null>(null)
+  const [projectDockerfile, setProjectDockerfile] = useState(initial.project?.dockerfile ?? '')
+  const [prebuild, setPrebuild] = useState(initial.project?.prebuild ?? '')
+  const [javaHome, setJavaHome] = useState(initial.project?.javaHome ?? '')
+  const [envFile, setEnvFile] = useState(initial.project?.envFile ?? '')
   const logRef = useRef<HTMLPreElement>(null)
+  const firstDetection = useRef(Boolean(initial.project))
+
+  useEffect(() => {
+    if (source !== 'project') return
+    setProject(null)
+    setDetectError(null)
+    const value = projectPath.trim()
+    if (value.length < 3) return
+    const timer = window.setTimeout(() => {
+      acaApi
+        .detect(value)
+        .then((info) => {
+          setProject(info)
+          // Editing a revision keeps its choices; a new folder takes the detected defaults.
+          if (firstDetection.current) {
+            firstDetection.current = false
+            return
+          }
+          const option = info.dockerfiles.find((item) => item.id === info.recommended) ?? info.dockerfiles[0]
+          setProjectDockerfile(option?.id ?? '')
+          setPrebuild(option?.prebuild ?? '')
+          setJavaHome(info.javaHome ?? '')
+          setEnvFile(info.envFiles.find((item) => /(^|\/)(dev|local)\.env$/.test(item)) ?? '')
+          if (option?.port) setTargetPort(String(option.port))
+          setName((current) => current || info.name)
+        })
+        .catch((failure: unknown) => setDetectError(failure instanceof Error ? failure.message : String(failure)))
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [projectPath, source])
+  const selectedOption = project?.dockerfiles.find((item) => item.id === projectDockerfile)
 
   const images = useQuery({ queryKey: ['aca', 'images'], queryFn: acaApi.images, staleTime: 30_000 })
   const secrets = useQuery({ queryKey: ['aca', 'secrets'], queryFn: acaApi.secrets, staleTime: 15_000, retry: false })
@@ -86,6 +124,10 @@ export function DeployWorkbench({
       if (!environment) list.push('Choose an environment')
     }
     if (source === 'image' && !image.trim()) list.push('Image is required')
+    if (source === 'project' && !projectPath.trim()) list.push('Project folder is required')
+    if (source === 'project' && projectPath.trim() && !project && !detectError) list.push('Detecting the project…')
+    if (source === 'project' && detectError) list.push(detectError)
+    if (source === 'project' && project && !projectDockerfile) list.push('This folder has no Dockerfile: choose another source')
     if (source === 'dockerfile' && !/^([A-Za-z]:\\|\/)/.test(dockerfile.trim())) list.push('Dockerfile must be an absolute path on this machine')
     const port = Number(targetPort)
     if (ingressEnabled && (!Number.isInteger(port) || port < 1 || port > 65535)) list.push('Target port must be 1-65535')
@@ -100,11 +142,24 @@ export function DeployWorkbench({
     if (memory && !(Number(memory) >= 6)) list.push('Memory must be at least 6 MB')
     if (cpus && !(Number(cpus) >= 0.05)) list.push('CPUs must be at least 0.05')
     return list
-  }, [app, name, environment, source, image, dockerfile, targetPort, ingressEnabled, external, hostPort, rows, memory, cpus])
+  }, [app, name, environment, source, image, dockerfile, targetPort, ingressEnabled, external, hostPort, rows, memory, cpus, projectPath, project, detectError, projectDockerfile])
 
   const template = (): RevisionTemplate => ({
     source,
-    ...(source === 'image' ? { image: image.trim() } : { dockerfile: dockerfile.trim(), ...(context.trim() ? { context: context.trim() } : {}) }),
+    ...(source === 'image'
+      ? { image: image.trim() }
+      : source === 'project'
+        ? {
+            project: {
+              path: project?.path ?? projectPath.trim(),
+              dockerfile: projectDockerfile,
+              ...(prebuild.trim() ? { prebuild: prebuild.trim() } : {}),
+              ...(javaHome ? { javaHome } : {}),
+              ...(envFile ? { envFile } : {}),
+              ...(project?.javaRelease ? { javaRelease: project.javaRelease } : initial.project?.javaRelease ? { javaRelease: initial.project.javaRelease } : {}),
+            },
+          }
+        : { dockerfile: dockerfile.trim(), ...(context.trim() ? { context: context.trim() } : {}) }),
     env: rows.map(({ name: key, value, secretRef }) => (secretRef !== undefined ? { name: key, secretRef } : { name: key, value: value ?? '' })),
     ingress: { enabled: ingressEnabled, external, targetPort: Number(targetPort), ...(external && hostPort ? { hostPort: Number(hostPort) } : {}) },
     resources: { ...(memory ? { memoryMb: Number(memory) } : {}), ...(cpus ? { cpus: Number(cpus) } : {}) },
@@ -161,8 +216,9 @@ export function DeployWorkbench({
           <div className="flex rounded border border-line p-0.5" role="tablist">
             {(
               [
+                ['project', 'Local project'],
                 ['image', 'Docker image'],
-                ['dockerfile', 'Local Dockerfile'],
+                ['dockerfile', 'Dockerfile'],
               ] as const
             ).map(([id, label]) => (
               <button key={id} role="tab" aria-selected={source === id} className={cx('btn btn-ghost h-7 flex-1 justify-center', source === id && 'bg-raised text-fg')} onClick={() => setSource(id)}>
@@ -170,7 +226,70 @@ export function DeployWorkbench({
               </button>
             ))}
           </div>
-          {source === 'image' ? (
+          {source === 'project' ? (
+            <>
+              <div className="relative">
+                <FolderOpen size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-faint" />
+                <input className="input pl-7 font-mono text-[11px]" placeholder="C:\repos\my-container-app" value={projectPath} onChange={(event) => setProjectPath(event.target.value)} spellCheck={false} />
+              </div>
+              {detectError && <p className="text-[10px] text-[#FCA5A5]">{detectError}</p>}
+              {project && (
+                <>
+                  <p className="text-[10px] text-ok">
+                    {project.kind === 'quarkus' ? 'Quarkus' : project.kind === 'spring-boot' ? 'Spring Boot' : project.kind === 'maven' ? 'Maven' : project.kind === 'node' ? 'Node' : 'Docker'} project
+                    {project.javaRelease ? ` · Java ${project.javaRelease}` : ''} · {project.dockerfiles.length} build option(s)
+                  </p>
+                  <label className="block space-y-1 text-[10px] text-faint">
+                    Build with
+                    <select
+                      className="input font-mono text-[11px]"
+                      value={projectDockerfile}
+                      onChange={(event) => {
+                        const option = project.dockerfiles.find((item) => item.id === event.target.value)
+                        setProjectDockerfile(event.target.value)
+                        setPrebuild(option?.prebuild ?? '')
+                        if (option?.port) setTargetPort(String(option.port))
+                      }}
+                    >
+                      {project.dockerfiles.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.label}
+                          {item.id === project.recommended ? ' (recommended)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedOption?.note && <p className={cx('text-[10px]', selectedOption.id.startsWith('@') ? 'text-faint' : 'text-warn')}>{selectedOption.note}</p>}
+                  <label className="block space-y-1 text-[10px] text-faint">
+                    Pre-build (runs in the folder, on this machine)
+                    <input className="input font-mono text-[11px]" placeholder="none" value={prebuild} onChange={(event) => setPrebuild(event.target.value)} spellCheck={false} />
+                  </label>
+                  {project.jdks.length > 0 && (
+                    <label className="block space-y-1 text-[10px] text-faint">
+                      JDK for the pre-build {project.javaRelease ? `(the pom asks for ${project.javaRelease})` : ''}
+                      <select className="input font-mono text-[11px]" value={javaHome} onChange={(event) => setJavaHome(event.target.value)}>
+                        <option value="">JAVA_HOME of the backend</option>
+                        {project.jdks.map((jdk) => (
+                          <option key={jdk.home} value={jdk.home}>
+                            {jdk.version} · {jdk.home}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label className="block space-y-1 text-[10px] text-faint">
+                    Env file (re-read on every deploy; the variables below win over it)
+                    <select className="input font-mono text-[11px]" value={envFile} onChange={(event) => setEnvFile(event.target.value)}>
+                      <option value="">None</option>
+                      {project.envFiles.map((item) => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+            </>
+          ) : source === 'image' ? (
             <>
               <input className="input font-mono" list="aca-images" placeholder="nginx:alpine or my-service:local" value={image} onChange={(event) => setImage(event.target.value)} spellCheck={false} />
               <datalist id="aca-images">

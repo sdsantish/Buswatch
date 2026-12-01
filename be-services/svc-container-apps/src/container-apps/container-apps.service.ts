@@ -1,11 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { dirname } from 'node:path';
-import { ConfigStore, DockerOrchestratorService, RealtimeService } from '@buswatch/shared-backend';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { ConfigStore, DockerOrchestratorService, RealtimeService, resolveDataDir } from '@buswatch/shared-backend';
 import { ContainerAppsConfigService } from './container-apps.config.js';
 import type { CreateAppDto, ImportStateDto, RevisionTemplateDto } from './container-apps.dto.js';
 import { IngressService } from './ingress.service.js';
+import { generatedDockerfile, parseEnvFile } from './project.js';
 
 export type RevisionTemplate = InstanceType<typeof RevisionTemplateDto>;
 
@@ -55,6 +58,8 @@ export interface ReplicaInfo {
   ip?: string;
   hostPort?: number;
   image: string;
+  /** Times Docker restarted it (--restart unless-stopped). */
+  restartCount?: number;
 }
 
 export interface ReplicaStats {
@@ -65,6 +70,8 @@ export interface ReplicaStats {
 const STATE_FILE = 'container-apps-state';
 const LABEL = { app: 'buswatch.aca.app', revision: 'buswatch.aca.revision', env: 'buswatch.aca.env' } as const;
 const DEPLOY_LOG_LINES = 800;
+/** Seconds every new replica must stay up (and never restart) before a revision is active. */
+const STABLE_CHECKS = 5;
 
 export const networkOf = (environment: string) => `buswatch-aca-${environment}`;
 
@@ -233,6 +240,15 @@ export class ContainerAppsService implements OnModuleInit {
 
   private validTemplate(template: RevisionTemplate, app: ContainerApp): RevisionTemplate {
     if (template.source === 'image' && !template.image) throw new BadRequestException('image is required for source=image');
+    if (template.source === 'project') {
+      const project = template.project;
+      if (!project) throw new BadRequestException('project is required for source=project');
+      if (!existsSync(project.path) || !statSync(project.path).isDirectory()) throw new BadRequestException(`${project.path} is not a folder on this machine`);
+      if (!project.dockerfile.startsWith('@buswatch/') && !existsSync(this.projectFile(project.path, project.dockerfile))) throw new BadRequestException(`${project.dockerfile} does not exist in ${project.path}`);
+      if (project.envFile && !existsSync(this.projectFile(project.path, project.envFile))) throw new BadRequestException(`${project.envFile} does not exist in ${project.path}`);
+      if (project.prebuild?.trim() && existsSync('/.dockerenv')) throw new BadRequestException('Pre-build commands run on the host: start the backend with pnpm dev (not in Docker)');
+      if (project.javaHome && !existsSync(project.javaHome)) throw new BadRequestException(`JAVA_HOME ${project.javaHome} does not exist`);
+    }
     if (template.source === 'dockerfile') {
       if (!template.dockerfile) throw new BadRequestException('dockerfile is required for source=dockerfile');
       if (!existsSync(template.dockerfile) || !statSync(template.dockerfile).isFile()) throw new BadRequestException(`${template.dockerfile} is not a file on this machine`);
@@ -248,7 +264,7 @@ export class ContainerAppsService implements OnModuleInit {
       const clash = this.state.apps.find((other) => other.name !== app.name && this.hostPortOf(other) === hostPort);
       if (clash) throw new ConflictException(`Host port ${hostPort} is already the ingress of ${clash.name}`);
     }
-    return { ...template, image: template.source === 'image' ? template.image : undefined, env: template.env.map((item) => (item.secretRef ? { name: item.name, secretRef: item.secretRef } : { name: item.name, value: item.value ?? '' })) };
+    return { ...template, image: template.source === 'image' ? template.image : undefined, project: template.source === 'project' ? template.project : undefined, env: template.env.map((item) => (item.secretRef ? { name: item.name, secretRef: item.secretRef } : { name: item.name, value: item.value ?? '' })) };
   }
 
   hostPortOf(app: ContainerApp): number | undefined {
@@ -337,6 +353,10 @@ export class ContainerAppsService implements OnModuleInit {
       const replicas = await this.replicas(name);
       if (replicas.length) await this.remove(replicas.map((replica) => replica.id));
       this.ingress.close(name);
+      // Images Buswatch built for its revisions (buswatch-aca/<app>:revNNN) and the generated Dockerfile go too.
+      const built = (await this.docker.runDockerCli(['images', '-q', `buswatch-aca/${name}`]).catch(() => '')).split(/\s+/).filter(Boolean);
+      if (built.length) await this.docker.runDockerCli(['rmi', '-f', ...new Set(built)], { timeoutMs: 120_000 }).catch((error: Error) => this.logger.warn(`Images of ${name} not removed: ${error.message}`));
+      await rm(join(resolveDataDir(), 'container-apps', name), { recursive: true, force: true });
       this.state.apps = this.state.apps.filter((app) => app.name !== name);
       this.deployLogs.delete(name);
       await this.persist();
@@ -390,6 +410,9 @@ export class ContainerAppsService implements OnModuleInit {
       app.name,
       '--restart',
       'unless-stopped',
+      // The host's services (emulators, Buswatch MSI endpoint, Storage RBAC proxy) at host.docker.internal.
+      '--add-host',
+      'host.docker.internal:host-gateway',
       '--label',
       `${LABEL.app}=${app.name}`,
       '--label',
@@ -417,15 +440,17 @@ export class ContainerAppsService implements OnModuleInit {
     let stable = 0;
     while (Date.now() < deadline) {
       const states = await this.inspect(ids);
-      const failed = states.find((item) => item.state === 'exited' || item.state === 'dead');
+      // A replica that exited, or that Docker already restarted (crash loop under --restart), failed.
+      const failed = states.find((item) => item.state === 'exited' || item.state === 'dead' || item.state === 'restarting' || (item.restartCount ?? 0) > 0);
       if (failed) {
         const tail = await this.docker.runDockerCli(['logs', '--tail', '15', failed.id], { mergeStderr: true, timeoutMs: 15_000 }).catch(() => '');
         for (const line of tail.split(/\r?\n/).filter(Boolean)) log(`  ${failed.name} | ${line}`);
-        throw new Error(`Replica ${failed.name} exited with code ${failed.exitCode ?? '?'}${failed.error ? `: ${failed.error}` : ''}`);
+        const restarts = failed.restartCount ? ` after ${failed.restartCount} restart(s)` : '';
+        throw new Error(`Replica ${failed.name} keeps exiting${restarts} (last exit code ${failed.exitCode ?? '?'})${failed.error ? `: ${failed.error}` : ''}. See the deploy log or the live console`);
       }
-      // Two consecutive checks with every replica running: a process that dies right away is caught.
+      // Every replica running, without restarts, for STABLE_CHECKS seconds: a JVM that fails while booting is caught.
       stable = states.length === ids.length && states.every((item) => item.state === 'running') ? stable + 1 : 0;
-      if (stable >= 2) return;
+      if (stable >= STABLE_CHECKS) return;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     throw new Error(`The replicas were not running after ${Math.round(this.hot.config.startTimeoutMs / 1000)} s`);
@@ -456,7 +481,8 @@ export class ContainerAppsService implements OnModuleInit {
         state: item.State?.Status ?? 'unknown',
         status: describe(item.State),
         startedAt: item.State?.Running ? item.State.StartedAt : undefined,
-        exitCode: item.State?.Running ? undefined : item.State?.ExitCode,
+        exitCode: item.State?.Running && !item.RestartCount ? undefined : item.State?.ExitCode,
+        restartCount: item.RestartCount ?? 0,
         error: item.State?.Error || undefined,
         ip: networks[0]?.IPAddress || undefined,
         hostPort: binding?.HostPort ? Number(binding.HostPort) : undefined,
@@ -485,6 +511,7 @@ export class ContainerAppsService implements OnModuleInit {
 
   private async prepareImage(app: ContainerApp, revision: Revision, log: (line: string) => void): Promise<string> {
     const { template } = revision;
+    if (template.source === 'project') return this.buildProject(app, revision, log);
     if (template.source === 'dockerfile') {
       const tag = `buswatch-aca/${app.name}:rev${String(revision.index).padStart(3, '0')}`;
       const context = template.context || dirname(template.dockerfile!);
@@ -501,6 +528,51 @@ export class ContainerAppsService implements OnModuleInit {
     log(`  docker pull ${image}`);
     await this.stream(['pull', image], log, 'docker pull');
     return image;
+  }
+
+  private projectFile(root: string, file: string): string {
+    return isAbsolute(file) ? file : resolve(root, file);
+  }
+
+  /** Local project: pre-build on the host (mvnw, npm…), then docker build with the project as context. */
+  private async buildProject(app: ContainerApp, revision: Revision, log: (line: string) => void): Promise<string> {
+    const project = revision.template.project!;
+    if (project.prebuild?.trim()) {
+      log(`  $ ${project.prebuild}  (${project.path})`);
+      const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: '0' };
+      if (project.javaHome) {
+        env.JAVA_HOME = project.javaHome;
+        const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
+        env[pathKey] = `${join(project.javaHome, 'bin')}${delimiter}${env[pathKey] ?? ''}`;
+        log(`  JAVA_HOME=${project.javaHome}`);
+      }
+      await new Promise<void>((done, fail) => {
+        const child = spawn(project.prebuild!, { cwd: project.path, env, shell: true });
+        let tail = '';
+        const onData = (chunk: Buffer) => {
+          const text = chunk.toString('utf8');
+          tail = (tail + text).slice(-1500);
+          for (const line of text.split(/\r?\n/).filter((item) => item.trim())) log(`  ${line}`);
+        };
+        child.stdout?.on('data', onData);
+        child.stderr?.on('data', onData);
+        child.once('error', (error) => fail(new Error(`Pre-build could not start: ${error.message}`)));
+        child.once('close', (code) => (code === 0 ? done() : fail(new Error(`Pre-build failed (exit ${code}): ${tail.trim().split('\n').pop() ?? ''}`))));
+      });
+    }
+    let dockerfile = this.projectFile(project.path, project.dockerfile);
+    if (project.dockerfile.startsWith('@buswatch/')) {
+      // Generated Dockerfiles live in .buswatch-data, never in the developer's repository.
+      const dir = join(resolveDataDir(), 'container-apps', app.name);
+      await mkdir(dir, { recursive: true });
+      dockerfile = join(dir, 'Dockerfile');
+      await writeFile(dockerfile, generatedDockerfile(project.dockerfile, project.javaRelease));
+      log(`  generated Dockerfile (${project.dockerfile}) → ${dockerfile}`);
+    }
+    const tag = `buswatch-aca/${app.name}:rev${String(revision.index).padStart(3, '0')}`;
+    log(`  docker build -t ${tag} -f ${dockerfile} ${project.path}`);
+    await this.stream(['build', '-t', tag, '-f', this.docker.dockerPath(dockerfile), this.docker.dockerPath(project.path)], log, 'docker build');
+    return tag;
   }
 
   private stream(args: string[], log: (line: string) => void, label: string): Promise<void> {
@@ -539,6 +611,15 @@ export class ContainerAppsService implements OnModuleInit {
 
   private async resolveEnv(template: RevisionTemplate): Promise<Array<[string, string]>> {
     const result: Array<[string, string]> = [];
+    // The project's env file is re-read on every deploy; the variables defined in the portal win over it.
+    if (template.source === 'project' && template.project?.envFile) {
+      const defined = new Set(template.env.map((item) => item.name));
+      const text = await readFile(this.projectFile(template.project.path, template.project.envFile), 'utf8');
+      for (const [key, value] of parseEnvFile(text)) if (!defined.has(key)) result.push([key, value]);
+    }
+    // Managed identity like Azure Container Apps: IDENTITY_ENDPOINT / IDENTITY_HEADER (unless the app sets them).
+    const defined = new Set([...template.env.map((item) => item.name), ...result.map(([key]) => key)]);
+    if (!defined.has('IDENTITY_ENDPOINT')) for (const pair of await this.identityEnv()) result.push(pair);
     for (const variable of template.env) {
       if (!variable.secretRef) {
         result.push([variable.name, variable.value ?? '']);
@@ -551,6 +632,24 @@ export class ContainerAppsService implements OnModuleInit {
       result.push([variable.name, ((await response.json()) as { value: string }).value]);
     }
     return result;
+  }
+
+  /** IDENTITY_ENDPOINT / IDENTITY_HEADER for the replicas, or nothing when Identity & Gateway is not reachable. */
+  private async identityEnv(): Promise<Array<[string, string]>> {
+    const base = this.hot.config.identityUrl.replace(/\/+$/, '');
+    try {
+      const response = await fetch(`${base}/api/gateway/state`, { signal: AbortSignal.timeout(3000) });
+      if (!response.ok) return [];
+      const { identityHeader } = (await response.json()) as { identityHeader?: string };
+      if (!identityHeader) return [];
+      const endpoint = this.hot.config.replicaIdentityEndpoint || `http://host.docker.internal:${new URL(base).port || '80'}/msi/token`;
+      return [
+        ['IDENTITY_ENDPOINT', endpoint],
+        ['IDENTITY_HEADER', identityHeader],
+      ];
+    } catch {
+      return [];
+    }
   }
 
   private async freeIngressPort(app: ContainerApp): Promise<number> {
@@ -602,6 +701,7 @@ export class ContainerAppsService implements OnModuleInit {
 
 interface DockerInspect {
   Id: string;
+  RestartCount?: number;
   Name: string;
   State?: { Status: string; Running: boolean; StartedAt: string; FinishedAt: string; ExitCode: number; Error: string; Restarting: boolean };
   Config?: { Image: string; Labels?: Record<string, string> };

@@ -12,7 +12,11 @@ Azure Container Apps on the local Docker engine. Port 5190, route `/container-ap
   - **Scale & containers** tab: replica slider and number field (0 to `maxReplicas`), and each container's ID, IP, state, uptime, CPU and memory.
 - **Right column**:
   - **Configuration & deploy**:
-    - Source: a Docker image (with suggestions from local images) or a local Dockerfile and context.
+    - Source:
+      - **Local project**: paste the repository folder and Buswatch detects how to build it (your Dockerfile, or Quarkus/JAR in JVM mode generated outside the repo), the pre-build (`mvnw package`), a suitable JDK, the env file (`pipelines/config/dev.env`) and the port.
+      - A Docker image (with suggestions from local images).
+      - A Dockerfile and context.
+    - **Rebuild & deploy** in the header compiles the project again and creates a new revision with the same configuration.
     - Ingress: enabled, external or internal, target port, exposed host port.
     - Env vars: literal values or Key Vault secrets. **Paste .env** adds them in bulk.
     - Memory and CPU limits.
