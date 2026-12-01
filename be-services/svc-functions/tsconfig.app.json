@@ -1,7 +1,10 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "outDir": "../../dist/svc-functions"
+    "rootDir": "..",
+    "outDir": "../dist/svc-functions",
+    "tsBuildInfoFile": "../dist/svc-functions/.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
 }

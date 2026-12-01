@@ -1,13 +1,2 @@
-@import 'tailwindcss/base';
-@import './index.css';
-
-@layer base {
-  html {
-    @apply bg-gradient-to-br from-[#070a0e] to-[#0a0d11];
-  }
-
-  body {
-    @apply text-[#cbd5e1];
-  }
-}
-
+@import '@buswatch/shared-sdk/base.css';
+@tailwind base;

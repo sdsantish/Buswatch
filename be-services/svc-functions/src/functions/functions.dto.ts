@@ -1,0 +1,60 @@
+import { IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+
+/** Host de Functions al que se habla (la UI guarda la lista en el workspace). */
+export class FunctionHostDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9.-]+$/, { message: 'host must be a hostname or IP' })
+  host!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(65_535)
+  port!: number;
+
+  /** Master key (_master) si el host la exige. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  masterKey?: string;
+}
+
+export class InvokeAdminDto extends FunctionHostDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_.-]+$/, { message: 'functionName contains invalid characters' })
+  functionName!: string;
+
+  /** Texto que recibe la función como "input" (p. ej. JSON de un mensaje de cola). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024 * 1024)
+  input?: string;
+}
+
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+
+export class InvokeHttpDto extends FunctionHostDto {
+  @IsIn(HTTP_METHODS)
+  method!: (typeof HTTP_METHODS)[number];
+
+  /** Ruta relativa al host, p. ej. /api/orders?id=1 */
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\//, { message: 'path must start with "/"' })
+  @MaxLength(2048)
+  path!: string;
+
+  @IsOptional()
+  @IsObject()
+  headers?: Record<string, string>;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(5 * 1024 * 1024)
+  body?: string;
+}
+
+export class StartContainerDto {
+  @IsString()
+  @Matches(/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/, { message: 'containerName must be a valid Docker container name' })
+  containerName!: string;
+}

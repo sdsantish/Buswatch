@@ -1,125 +1,126 @@
-import { useEffect, useState } from 'react'
-import { BuswatchRemoteProps, useBreadcrumb } from '@buswatch/shared-sdk'
-import { HostList } from './components/HostList'
-import { ControlPanel } from './components/ControlPanel'
-import { Invoker } from './components/Invoker'
-import { FunctionHostConfig, InvocationHistory, FunctionInvokeResult } from './services/functions-admin.service'
+import { useState } from 'react'
+import { QueryClient, QueryClientProvider, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  hotConfigApi,
+  useBreadcrumb,
+  useRealtimeEvent,
+  useRemoteParams,
+  useRoom,
+  useStoredState,
+  useTrace,
+  type BuswatchRemoteProps,
+} from '@buswatch/shared-sdk'
+import { SettingsDialog } from '@buswatch/shared-sdk/ui'
+import { DEFAULT_HOSTS, HOSTS_KEY, functionsApi, type FunctionHost, type FunctionsConfig } from './api'
+import { FunctionsPanel } from './components/FunctionsPanel'
+import { HostsPanel } from './components/HostsPanel'
+import { RunnerPanel, type HistoryEntry } from './components/RunnerPanel'
 import './index.css'
 
-function App(_props: BuswatchRemoteProps) {
-  const [hosts, setHosts] = useState<FunctionHostConfig[]>([])
-  const [selectedHostId, setSelectedHostId] = useState<string | null>(null)
-  const [history, setHistory] = useState<InvocationHistory[]>([])
-  const [lastResult, setLastResult] = useState<FunctionInvokeResult | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
+const configApi = hotConfigApi<FunctionsConfig>('/api/functions')
 
-  const selectedHost = hosts.find((h) => h.id === selectedHostId) || null
-  const breadcrumbItems = selectedHost ? [selectedHost.name] : []
-  useBreadcrumb('functions', breadcrumbItems)
+function FunctionsModule(props: BuswatchRemoteProps) {
+  const client = useQueryClient()
+  const params = useRemoteParams(props)
+  const trace = useTrace()
+  const [hosts, setHosts] = useStoredState<FunctionHost[]>(HOSTS_KEY, DEFAULT_HOSTS)
+  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
-  // Load hosts from localStorage (persisted in workspace)
-  useEffect(() => {
-    const stored = localStorage.getItem('buswatch.function-hosts')
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored)
-        setHosts(parsed)
-        if (parsed.length > 0) {
-          setSelectedHostId(parsed[0].id)
-        }
-      } catch {
-        // Invalid stored data
-      }
-    }
-  }, [])
+  useRoom('functions')
+  const config = useQuery({ queryKey: ['functions', 'config'], queryFn: configApi.get })
+  useRealtimeEvent('config:reloaded', (event) => event.module === 'functions' && void client.invalidateQueries({ queryKey: ['functions'] }))
+  const pollMs = config.data?.config.statusPollMs ?? 5000
 
-  // Save hosts to localStorage
-  useEffect(() => {
-    localStorage.setItem('buswatch.function-hosts', JSON.stringify(hosts))
-  }, [hosts])
+  const selectedHost = hosts.find((host) => host.id === params.host) ?? hosts[0] ?? null
 
-  const handleAddHost = (config: Omit<FunctionHostConfig, 'id'>) => {
-    const id = `host-${Date.now()}`
-    const newHost: FunctionHostConfig = { ...config, id }
-    setHosts([...hosts, newHost])
-    setSelectedHostId(id)
-  }
+  const statusQueries = useQueries({
+    queries: hosts.map((host) => ({
+      queryKey: ['functions', 'status', host.id, host.host, host.port, host.masterKey ?? ''],
+      queryFn: () => functionsApi.status(host),
+      refetchInterval: pollMs,
+    })),
+  })
+  const statuses = Object.fromEntries(hosts.map((host, index) => [host.id, statusQueries[index]?.data]))
+  const selectedStatus = selectedHost ? statuses[selectedHost.id] : undefined
+  const running = selectedStatus?.status === 'Running'
 
-  const handleDeleteHost = (hostId: string) => {
-    setHosts(hosts.filter((h) => h.id !== hostId))
-    if (selectedHostId === hostId) {
-      setSelectedHostId(hosts.length > 1 ? hosts[0].id : null)
-    }
-  }
+  const functionsQuery = useQuery({
+    queryKey: ['functions', 'list', selectedHost?.id, selectedHost?.host, selectedHost?.port, selectedHost?.masterKey ?? ''],
+    queryFn: () => functionsApi.list(selectedHost!),
+    enabled: Boolean(selectedHost) && running,
+  })
+  const functions = functionsQuery.data ?? []
+  const selectedFn = functions.find((fn) => fn.name === params.fn) ?? null
 
-  const handleExecute = async (payload?: unknown) => {
-    if (!selectedHost) return
+  useBreadcrumb('functions', [selectedHost?.name, selectedFn?.name])
 
-    setIsLoading(true)
-    try {
-      // For now, mock a simple execution
-      const result: FunctionInvokeResult = {
-        statusCode: 200,
-        responseTime: Math.random() * 500 + 100,
-        headers: { 'Content-Type': 'application/json' },
-        body: { message: 'Function executed successfully', input: payload },
-      }
-
-      setLastResult(result)
-
-      const invocation: InvocationHistory = {
-        id: `inv-${Date.now()}`,
-        timestamp: new Date(),
-        hostId: selectedHost.id,
-        hostName: selectedHost.name,
-        functionName: 'test-function',
-        statusCode: result.statusCode,
-        duration: result.responseTime,
-        method: 'POST',
-        success: result.statusCode >= 200 && result.statusCode < 300,
-      }
-
-      setHistory([invocation, ...history.slice(0, 49)])
-    } finally {
-      setIsLoading(false)
-    }
+  const go = (next: { host?: string; fn?: string | null }, replace = false) => {
+    const merged: Record<string, string> = {}
+    const hostId = next.host ?? selectedHost?.id
+    if (hostId) merged.host = hostId
+    const fn = next.fn === undefined ? (next.host && next.host !== selectedHost?.id ? null : params.fn) : next.fn
+    if (fn) merged.fn = fn
+    props.navigate(merged, { replace })
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#070a0e] to-[#0a0d11] text-[#cbd5e1] p-4">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-[#ffffff] mb-1">Azure Functions Admin</h1>
-          <p className="text-sm text-[#64748b]">Manage local Azure Functions Core Tools and Docker containers</p>
-        </div>
-
-        {/* 3-Column Workspace */}
-        <div className="grid grid-cols-3 gap-4 h-[calc(100vh-180px)]">
-          {/* Left: Host List */}
-          <HostList
-            hosts={hosts}
-            selectedHostId={selectedHostId}
-            onSelectHost={setSelectedHostId}
-            onAddHost={handleAddHost}
-            onDeleteHost={handleDeleteHost}
-          />
-
-          {/* Center: Control Panel */}
-          <ControlPanel host={selectedHost} />
-
-          {/* Right: Invoker */}
-          <Invoker
-            history={history}
-            lastResult={lastResult}
-            isLoading={isLoading}
-            onClearHistory={() => setHistory([])}
-            onExecute={handleExecute}
-          />
-        </div>
-      </div>
+    <div className="flex h-full min-h-0 w-full">
+      <HostsPanel
+        hosts={hosts}
+        statuses={statuses}
+        selectedId={selectedHost?.id ?? null}
+        fetching={statusQueries.some((query) => query.isFetching)}
+        onSelect={(id) => go({ host: id })}
+        onAdd={(host) => {
+          setHosts((current) => [...current, host])
+          go({ host: host.id, fn: null })
+        }}
+        onRemove={(id) => {
+          setHosts((current) => current.filter((host) => host.id !== id))
+          if (id === selectedHost?.id) props.navigate({}, { replace: true })
+        }}
+        onRefresh={() => void client.invalidateQueries({ queryKey: ['functions'] })}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      <FunctionsPanel
+        host={selectedHost}
+        status={selectedStatus}
+        functions={functions}
+        loading={functionsQuery.isPending && running}
+        error={functionsQuery.error?.message}
+        selected={selectedFn?.name ?? null}
+        onSelect={(name) => go({ fn: name }, true)}
+        onStarted={() => void client.invalidateQueries({ queryKey: ['functions', 'status'] })}
+      />
+      <RunnerPanel
+        host={selectedHost}
+        fn={selectedFn}
+        running={running}
+        trace={trace}
+        history={history}
+        onRecord={(entry) => setHistory((current) => [entry, ...current].slice(0, 100))}
+        onClearHistory={() => setHistory([])}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        base="/api/functions"
+        title="Functions settings"
+        fields={{
+          requestTimeoutMs: { label: 'Request timeout (ms)', hint: 'Applies to /admin calls and HTTP invocations.' },
+          statusPollMs: { label: 'Status poll interval (ms)', hint: 'How often every host is checked.' },
+        }}
+      />
     </div>
   )
 }
 
-export default App
+export default function App(props: BuswatchRemoteProps) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <FunctionsModule {...props} />
+    </QueryClientProvider>
+  )
+}
