@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 /** Host de Functions al que se habla (la UI guarda la lista en el workspace). */
 export class FunctionHostDto {
@@ -57,4 +57,58 @@ export class StartContainerDto {
   @IsString()
   @Matches(/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/, { message: 'containerName must be a valid Docker container name' })
   containerName!: string;
+}
+
+/** Function App local por ruta (Buswatch la compila, la levanta y sigue su estado). */
+export class CreateLocalAppDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1024)
+  path!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1024)
+  @Max(65_535)
+  port?: number;
+
+  @IsOptional()
+  @IsObject()
+  env?: Record<string, string>;
+}
+
+export class UpdateLocalAppDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1024)
+  @Max(65_535)
+  port?: number;
+
+  @IsOptional()
+  @IsObject()
+  env?: Record<string, string>;
+}
+
+export class StartLocalAppDto {
+  /** Forzar build (mvn package / npm install + build) aunque ya exista. */
+  @IsOptional()
+  @IsBoolean()
+  build?: boolean;
+}
+
+export class DetectPathDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1024)
+  path!: string;
 }

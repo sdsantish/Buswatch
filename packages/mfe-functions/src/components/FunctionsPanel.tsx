@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, Ban, Clock, Container, Globe, Search, X, Zap } from 'lucide-react'
 import { getBus, toast } from '@buswatch/shared-sdk'
 import { EmptyState, ErrorBanner, Highlight, Pill, StatusDot, cx } from '@buswatch/shared-sdk/ui'
@@ -13,6 +13,7 @@ export function FunctionsPanel({
   selected,
   onSelect,
   onStarted,
+  headerExtra,
 }: {
   host: FunctionHost | null
   status?: HostStatus
@@ -22,6 +23,7 @@ export function FunctionsPanel({
   selected: string | null
   onSelect: (name: string) => void
   onStarted: () => void
+  headerExtra?: ReactNode
 }) {
   const [filter, setFilter] = useState('')
   const [starting, setStarting] = useState(false)
@@ -73,6 +75,7 @@ export function FunctionsPanel({
               : 'Checking host…'}
           </p>
         </div>
+        {headerExtra}
         {running && (
           <div className="relative w-[220px] shrink-0">
             <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ghost" />

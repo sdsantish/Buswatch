@@ -45,6 +45,10 @@ export interface RealtimeServerEvents {
   }
   /** Acción start/stop/restart sobre un contenedor (DockerOrchestratorService.containerAction). */
   'infra:container': RoomEnvelope & { id: string; name: string; state: string; action: 'start' | 'stop' | 'restart' }
+  /** Estado de una Function App local (building, starting, running, crashed, stopped). */
+  'functions:app': RoomEnvelope & { app: unknown; removed?: boolean }
+  /** Líneas nuevas del log de una Function App local. */
+  'functions:log': RoomEnvelope & { appId: string; lines: string[]; reset?: boolean }
   /** Lote recibido en /v2/track, ya normalizado (el tipo vive en mfe-telemetry). */
   'telemetry:items': RoomEnvelope & { items: unknown[] }
   'telemetry:cleared': RoomEnvelope & { removed: number }

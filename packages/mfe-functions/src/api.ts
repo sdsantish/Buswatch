@@ -107,3 +107,56 @@ export function hostLabel(host: FunctionHost) {
   return `${host.host}:${host.port}`
 }
 
+
+// ── Function Apps locales por ruta (el backend las compila, levanta y vigila) ──
+
+export type LocalRuntime = 'java-maven' | 'node' | 'dotnet' | 'python' | 'other'
+export type LocalStatus = 'stopped' | 'building' | 'starting' | 'running' | 'crashed'
+
+export interface LocalApp {
+  id: string
+  name: string
+  path: string
+  runtime: LocalRuntime
+  port: number
+  env: Record<string, string>
+  createdAt: string
+  status: LocalStatus
+  detail: string
+  pid?: number
+  startedAt?: string
+  exitCode?: number | null
+  scriptRoot?: string
+  hasLocalSettings: boolean
+}
+
+const LOCAL = '/api/functions/apps'
+
+export const localAppsApi = {
+  list: () => apiFetch<LocalApp[]>(LOCAL),
+  detect: (path: string) => apiFetch<{ path: string; runtime: LocalRuntime; name: string }>(`${LOCAL}/detect`, { method: 'POST', body: JSON.stringify({ path }) }),
+  create: (input: { path: string; name?: string; port?: number }) => apiFetch<LocalApp>(LOCAL, { method: 'POST', body: JSON.stringify(input) }),
+  update: (id: string, input: { name?: string; port?: number; env?: Record<string, string> }) => apiFetch<LocalApp>(`${LOCAL}/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  remove: (id: string) => apiFetch<{ ok: boolean }>(`${LOCAL}/${id}`, { method: 'DELETE' }),
+  start: (id: string, build = false) => apiFetch<LocalApp>(`${LOCAL}/${id}/start`, { method: 'POST', body: JSON.stringify({ build }) }),
+  stop: (id: string) => apiFetch<LocalApp>(`${LOCAL}/${id}/stop`, { method: 'POST' }),
+  restart: (id: string, build = false) => apiFetch<LocalApp>(`${LOCAL}/${id}/restart`, { method: 'POST', body: JSON.stringify({ build }) }),
+  logs: (id: string) => apiFetch<{ lines: string[] }>(`${LOCAL}/${id}/logs`),
+}
+
+/** Una app local se presenta como host (id app:<id>) para reutilizar funciones, Trigger now y el runner. */
+export const LOCAL_PREFIX = 'app:'
+
+export function localHost(app: LocalApp): FunctionHost {
+  return { id: `${LOCAL_PREFIX}${app.id}`, name: app.name, host: 'localhost', port: app.port }
+}
+
+export const RUNTIME_LABEL: Record<LocalRuntime, string> = { 'java-maven': 'Java · Maven', node: 'Node', dotnet: '.NET', python: 'Python', other: 'Functions' }
+
+export const STATUS_TONE: Record<LocalStatus, 'ok' | 'warn' | 'act' | 'neutral' | 'danger'> = {
+  running: 'ok',
+  starting: 'act',
+  building: 'warn',
+  crashed: 'danger',
+  stopped: 'neutral',
+}

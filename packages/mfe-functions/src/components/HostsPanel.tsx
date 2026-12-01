@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Container, Plus, RefreshCw, Server, Settings2, Trash2, X } from 'lucide-react'
 import { toast } from '@buswatch/shared-sdk'
 import { ConfirmDialog, Pill, StatusDot, cx } from '@buswatch/shared-sdk/ui'
@@ -19,6 +19,7 @@ export function HostsPanel({
   onRemove,
   onRefresh,
   onOpenSettings,
+  top,
 }: {
   hosts: FunctionHost[]
   statuses: Record<string, HostStatus | undefined>
@@ -29,6 +30,8 @@ export function HostsPanel({
   onRemove: (id: string) => void
   onRefresh: () => void
   onOpenSettings: () => void
+  /** Sección que va antes de los hosts manuales (Function Apps locales). */
+  top?: ReactNode
 }) {
   const [adding, setAdding] = useState(false)
   const [toRemove, setToRemove] = useState<FunctionHost | null>(null)
@@ -64,7 +67,10 @@ export function HostsPanel({
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {top}
+        <div className="px-1 pb-1 pt-2"><span className="label px-2">Remote hosts</span></div>
+        <div className="px-2">
         {hosts.length === 0 ? (
           <p className="px-2 py-3 text-xs text-faint">No hosts. Add the address of a running Function App (func start listens on :7071).</p>
         ) : (
@@ -105,6 +111,7 @@ export function HostsPanel({
             )
           })
         )}
+        </div>
       </div>
 
       <ConfirmDialog

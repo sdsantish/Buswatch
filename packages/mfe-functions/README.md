@@ -2,6 +2,12 @@
 
 Remote for local Azure Functions hosts (Core Tools `func start`, `mvn azure-functions:run` or a container). Port 5183, route `/functions`.
 
+- **Local apps**: paste the folder of a Function App and Buswatch detects its type (Java/Maven, Node, .NET, Python), builds it when needed (`mvn package azure-functions:package -DskipTests`; `npm install` and `npm run build` in Node), runs `func start` on its own port and shows its real state:
+  - building, starting, running (once `/admin/host/status` answers), crashed (with the exit code) or stopped;
+  - the live log, with a filter and copy;
+  - Start, Build & start, Restart and Stop (which kills the whole process tree).
+
+  A running app works like any host: function list, Trigger now and the HTTP runner. Without `local.settings.json`, Buswatch sets `FUNCTIONS_WORKER_RUNTIME` and `AzureWebJobsStorage=UseDevelopmentStorage=true` (Azurite). This needs the backend running on your machine (`pnpm dev`).
 - **Hosts**: saved in `buswatch.functions.hosts` (exported with the workspace) and polled through `/admin/host/status` every `statusPollMs`. A host with a Docker container name gets a **Start** button when it is offline.
 - **Functions**: one card per function from `/admin/functions`, with the trigger detail (cron, queue/topic, blob path, route). Service Bus triggers open the queue or subscription in Service Bus; blob triggers open the container in Storage.
 - **Run**: HTTP functions are called with any method, path, headers and body. Other triggers run through `POST /admin/functions/{name}` (Timer: "Trigger now"). The response inspector shows status, time, size, headers and body. The session history keeps the last 100 calls.

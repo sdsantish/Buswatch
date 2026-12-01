@@ -1,7 +1,8 @@
-import { Body, Controller, HttpCode, Post, ServiceUnavailableException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException } from '@nestjs/common';
 import { DockerOrchestratorService } from '@buswatch/shared-backend';
 import { FunctionsAdminService } from './functions-admin.service.js';
-import { FunctionHostDto, InvokeAdminDto, InvokeHttpDto, StartContainerDto } from './functions.dto.js';
+import { CreateLocalAppDto, DetectPathDto, FunctionHostDto, InvokeAdminDto, InvokeHttpDto, StartContainerDto, StartLocalAppDto, UpdateLocalAppDto } from './functions.dto.js';
+import { LocalAppsService } from './local-apps.service.js';
 
 /** Los hosts viajan en el cuerpo: la lista vive en el workspace de la UI (buswatch-workspace.json). */
 @Controller('api/functions')
@@ -9,6 +10,7 @@ export class FunctionsController {
   constructor(
     private readonly admin: FunctionsAdminService,
     private readonly docker: DockerOrchestratorService,
+    private readonly local: LocalAppsService,
   ) {}
 
   @Post('host/status')
@@ -47,5 +49,59 @@ export class FunctionsController {
         `Could not start ${body.containerName}: ${error instanceof Error ? error.message : String(error)} (Docker endpoint ${this.docker.endpoint()})`,
       );
     }
+  }
+
+  // ── Function Apps locales por ruta ──
+
+  @Get('apps')
+  apps() {
+    return this.local.list();
+  }
+
+  /** Qué tipo de proyecto hay en una ruta (sin registrarlo). */
+  @Post('apps/detect')
+  @HttpCode(200)
+  detect(@Body() body: DetectPathDto) {
+    return this.local.detect(body.path);
+  }
+
+  @Post('apps')
+  createApp(@Body() body: CreateLocalAppDto) {
+    return this.local.create(body);
+  }
+
+  @Put('apps/:id')
+  updateApp(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateLocalAppDto) {
+    return this.local.update(id, body);
+  }
+
+  @Delete('apps/:id')
+  @HttpCode(200)
+  async removeApp(@Param('id', ParseUUIDPipe) id: string) {
+    await this.local.remove(id);
+    return { ok: true };
+  }
+
+  @Post('apps/:id/start')
+  @HttpCode(200)
+  startApp(@Param('id', ParseUUIDPipe) id: string, @Body() body: StartLocalAppDto) {
+    return this.local.start(id, body);
+  }
+
+  @Post('apps/:id/stop')
+  @HttpCode(200)
+  stopApp(@Param('id', ParseUUIDPipe) id: string) {
+    return this.local.stop(id);
+  }
+
+  @Post('apps/:id/restart')
+  @HttpCode(200)
+  restartApp(@Param('id', ParseUUIDPipe) id: string, @Body() body: StartLocalAppDto) {
+    return this.local.restart(id, body);
+  }
+
+  @Get('apps/:id/logs')
+  appLogs(@Param('id', ParseUUIDPipe) id: string) {
+    return { lines: this.local.logs(id) };
   }
 }
