@@ -39,6 +39,10 @@ const EXTRA = {
     // Storage RBAC proxy (HTTPS): Blob and Queue.
     ports: ['10100:10100', '10101:10101'],
   },
+  'container-apps': {
+    // External ingress of each Container App.
+    ports: ['18080-18099:18080-18099'],
+  },
 }
 
 // docker-compose.split.yml: servicios por módulo (indentados dentro de "services:").

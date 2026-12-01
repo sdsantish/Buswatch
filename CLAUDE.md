@@ -19,7 +19,7 @@ Every element must work with real data from the emulators or real client-side lo
 
 ## MFE blueprint rule
 
-Every functional module (Service Bus, Storage, Functions, Telemetry, Gateway, Vault, Postgres, Sandbox, Infra) is built as an independent package, never as a standalone app or a page inside the shell:
+Every functional module (Service Bus, Storage, Functions, Telemetry, Gateway, Vault, Postgres, Sandbox, Infra, Container Apps) is built as an independent package, never as a standalone app or a page inside the shell:
 
 1. `packages/mfe-<id>` with its own `package.json` (`@buswatch/mfe-<id>`), `tsconfig.json` (extends `../../tsconfig.base.json`) and `vite.config.ts` = `defineConfig(defineRemoteConfig({ id: '<id>' }))` from `@buswatch/shared-sdk/vite`. That exposes `./App` on the port in `shared-sdk/remotes.json` and shares `react`, `react-dom` and `@buswatch/shared-sdk` as singletons. Copy `tailwind.config.js` and `postcss.config.js` from an existing remote.
 2. `src/App.tsx` default-exports a component taking `BuswatchRemoteProps`:

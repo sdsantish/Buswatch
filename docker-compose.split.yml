@@ -169,6 +169,17 @@ services:
       PORT: "4009"
       BUSWATCH_HEALTH_PATH: infra/config
 
+  buswatch-svc-container-apps:
+    <<: *svc
+    container_name: buswatch-svc-container-apps
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-container-apps
+      PORT: "4010"
+      BUSWATCH_HEALTH_PATH: container-apps/config
+    ports:
+      - "18080-18099:18080-18099"
+
   buswatch-mfe-service-bus:
     <<: *mfe
     build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-service-bus } }
@@ -223,6 +234,12 @@ services:
     image: buswatch-mfe-infra:local
     container_name: buswatch-mfe-infra
 
+  buswatch-mfe-container-apps:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-container-apps } }
+    image: buswatch-mfe-container-apps:local
+    container_name: buswatch-mfe-container-apps
+
   buswatch-edge:
     image: nginx:1.29-alpine
     container_name: buswatch-edge
@@ -250,6 +267,8 @@ services:
       - buswatch-mfe-sandbox
       - buswatch-svc-infra
       - buswatch-mfe-infra
+      - buswatch-svc-container-apps
+      - buswatch-mfe-container-apps
     networks:
       - buswatch-net
     restart: unless-stopped

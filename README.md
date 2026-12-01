@@ -30,6 +30,7 @@ The registry lives in [`packages/shared-sdk/remotes.json`](packages/shared-sdk/r
 | PostgreSQL | `/postgres` | 5187 | svc-postgres :4007 | Schema explorer, paginated tables with filters, read-only SQL runner |
 | Sandbox | `/sandbox` | 5188 | svc-sandbox :4008 | External API mocks with scenarios and latency, outbound webhooks |
 | Infrastructure | `/infra` | 5189 | svc-infra :4009 | Docker containers by Compose stack, CPU/RAM, logs, env and networks |
+| Container Apps | `/container-apps` | 5190 | svc-container-apps :4010 | Environments (Docker networks), revisions with rollback, live scale 0–N, ingress, Key Vault secrets, live logs |
 
 Each module has its own README in `packages/mfe-<id>/` and `be-services/svc-<id>/`.
 
