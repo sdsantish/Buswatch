@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, IsUrl, Max, MaxLength, Min } from 'class-validator';
 import { ConfigStore, HotConfigService, RealtimeService } from '@buswatch/shared-backend';
 
 export class FunctionsConfigDto {
@@ -41,6 +41,10 @@ export class FunctionsConfigDto {
   @Min(100)
   @Max(20_000)
   logLines!: number;
+
+  /** Identity & Gateway base URL: local Function Apps get IDENTITY_ENDPOINT=<identityUrl>/msi/token. */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  identityUrl!: string;
 }
 
 export type FunctionsConfig = InstanceType<typeof FunctionsConfigDto>;
@@ -59,6 +63,7 @@ export class FunctionsConfigService extends HotConfigService<FunctionsConfig> {
       funcCommand: process.env.FUNCTIONS_FUNC_COMMAND ?? 'func',
       startTimeoutMs: Number(process.env.FUNCTIONS_START_TIMEOUT_MS ?? 180_000),
       logLines: Number(process.env.FUNCTIONS_LOG_LINES ?? 2000),
+      identityUrl: process.env.FUNCTIONS_IDENTITY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
     };
   }
 

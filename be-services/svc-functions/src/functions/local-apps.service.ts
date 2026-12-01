@@ -7,6 +7,7 @@ import { basename, join, resolve } from 'node:path';
 import { ConfigStore, RealtimeService } from '@buswatch/shared-backend';
 import { FunctionsAdminService } from './functions-admin.service.js';
 import { FunctionsConfigService } from './functions.config.js';
+import { identityEnvironment } from './app-identity.js';
 
 export type LocalRuntime = 'java-maven' | 'node' | 'dotnet' | 'python' | 'other';
 export type LocalStatus = 'stopped' | 'building' | 'starting' | 'running' | 'crashed';
@@ -254,12 +255,14 @@ export class LocalAppsService implements OnModuleInit, OnModuleDestroy {
     return candidates[0];
   }
 
-  private environment(app: LocalApp): NodeJS.ProcessEnv {
-    // Solo lo que falte: si el proyecto trae local.settings.json, Core Tools usa sus valores igual.
+  private async environment(app: LocalApp): Promise<NodeJS.ProcessEnv> {
     const defaults: Record<string, string> = { AzureWebJobsStorage: 'UseDevelopmentStorage=true' };
     const worker = WORKER_RUNTIME[app.runtime];
     if (worker) defaults.FUNCTIONS_WORKER_RUNTIME = worker;
-    return { ...process.env, ...defaults, ...app.env, FORCE_COLOR: '0' };
+    // Managed identity (local /msi/token) and trust in the local CA of the Storage RBAC proxy; the app's own env wins.
+    const identity = await identityEnvironment(this.hot.config.identityUrl, app.runtime, { ...process.env, ...app.env });
+    for (const note of identity.notes) this.log(app, `[buswatch] ${note}`);
+    return { ...process.env, ...defaults, ...identity.env, ...app.env, FORCE_COLOR: '0' };
   }
 
   async start(id: string, options: { build?: boolean } = {}): Promise<LocalAppState> {
@@ -277,9 +280,9 @@ export class LocalAppsService implements OnModuleInit, OnModuleDestroy {
     runtime.exitCode = undefined;
     runtime.stopping = false;
     runtime.startedAt = new Date().toISOString();
-    const env = this.environment(app);
     // Arranca en segundo plano: la respuesta vuelve enseguida y el progreso llega por functions:app / functions:log.
-    void this.launch(app, env, options.build ?? false).catch((error: unknown) => {
+    this.setStatus(app, 'starting', 'Preparing the environment (managed identity, local CA)');
+    void this.environment(app).then((env) => this.launch(app, env, options.build ?? false)).catch((error: unknown) => {
       if (!runtime.stopping) this.setStatus(app, 'crashed', (error as Error).message);
     });
     return this.view(app);
