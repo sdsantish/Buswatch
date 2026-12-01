@@ -1,0 +1,25 @@
+# Frontend de Buswatch servido por nginx (proxy de /api y /socket.io al backend).
+#   MODE=bundled    (por defecto) shell con los 9 microfrontends dentro de un solo bundle.
+#   MODE=federated  shell + cada remote como bundle independiente en /remotes/<id>/ (Module Federation real).
+#   MODE=remote     un solo microfrontend standalone (APP=mfe-<id>), con su remoteEntry.js.
+FROM node:24-alpine AS build
+ARG MODE=bundled
+ARG APP=shell
+RUN npm install --global pnpm@12.6.0
+WORKDIR /repo
+COPY . .
+RUN pnpm install --frozen-lockfile --filter "@buswatch/shell..." --filter "@buswatch/mfe-*..."
+RUN set -e; \
+  case "$MODE" in \
+    bundled) pnpm --filter @buswatch/shell build && cp -r packages/shell/dist /out ;; \
+    federated) node scripts/build-web.mjs /out ;; \
+    remote) pnpm --filter "@buswatch/$APP" build && cp -r "packages/$APP/dist" /out ;; \
+    *) echo "Unknown MODE=$MODE" && exit 1 ;; \
+  esac
+
+FROM nginx:1.29-alpine AS production
+ENV BUSWATCH_BACKEND=http://buswatch-backend:4000
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=build /out /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1

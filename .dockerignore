@@ -2,8 +2,11 @@
 **/dist
 dist-web
 .git
-packages/_legacy-frontend
-config.json
-nul
-be-services/dist
+.impeccable
 .buswatch-data
+be-services/dist
+docs
+config.json
+.env*
+!.env.docker.example
+nul

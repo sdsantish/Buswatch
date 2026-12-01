@@ -1,68 +1,27 @@
-# Multi-stage build optimizado para NestJS monorepo
-# Compila api-gateway y todos los svc-* en un solo build
+# Backend de Buswatch: compila TODAS las apps del monorepo Nest una vez; BUSWATCH_APP elige cuál corre.
+#   api-gateway (por defecto, :4000, todos los dominios) o svc-<id> (perfil "microservices").
+# Build context: raíz de azure-local.
+FROM node:24-alpine AS base
+RUN npm install --global pnpm@12.6.0
+WORKDIR /repo
 
-FROM node:24-alpine AS builder
+FROM base AS build
+COPY . .
+RUN pnpm install --frozen-lockfile --filter @buswatch/be-services
+RUN cd be-services && pnpm exec node scripts/build-all.mjs
 
-WORKDIR /app
-
-# Instalar dependencias globales
-RUN apk add --no-cache python3 make g++ git curl
-
-# Copiar archivos de configuración
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-COPY tsconfig.base.json ./
-COPY .pnpmrc ./
-
-# Instalar pnpm
-RUN npm install -g pnpm@9.5.0
-
-# Instalar dependencias
-RUN pnpm install --frozen-lockfile
-
-# Copiar código fuente
-COPY be-services ./be-services
-COPY packages/shared-sdk ./packages/shared-sdk
-
-# Compilar
-RUN pnpm --filter api-gateway build
-RUN pnpm --filter svc-service-bus build
-RUN pnpm --filter svc-storage build
-RUN pnpm --filter svc-functions build
-RUN pnpm --filter svc-gateway build
-RUN pnpm --filter svc-vault build
-RUN pnpm --filter svc-postgres build
-RUN pnpm --filter svc-sandbox build
-RUN pnpm --filter svc-telemetry build
-RUN pnpm --filter svc-infra build
-
-# Etapa de producción
-FROM node:24-alpine
-
-WORKDIR /app
-
-# Instalar dependencias mínimas
-RUN apk add --no-cache curl tini
-
-# Copiar archivos de configuración
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-COPY .pnpmrc ./
-
-# Instalar pnpm
-RUN npm install -g pnpm@9.5.0
-
-# Copiar dependencias desde builder
-COPY --from=builder /app/node_modules ./node_modules
-
-# Copiar código compilado
-COPY --from=builder /app/be-services ./be-services
-COPY --from=builder /app/packages/shared-sdk ./packages/shared-sdk
-
-# Crear directorio de datos
-RUN mkdir -p /data
-
-# Script de entrada
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
-
-ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["/docker-entrypoint.sh"]
+FROM base AS production
+ENV NODE_ENV=production BUSWATCH_APP=api-gateway BUSWATCH_DATA_DIR=/data
+# docker CLI + compose: DockerOrchestratorService (compose up, fallback CLI) y el monitor de svc-infra.
+RUN apk add --no-cache docker-cli docker-cli-compose tini
+COPY . .
+RUN pnpm install --frozen-lockfile --prod --filter @buswatch/be-services
+COPY --from=build /repo/be-services/dist be-services/dist
+COPY docker/docker-entrypoint.sh /usr/local/bin/buswatch-entrypoint
+COPY docker/seed /seed
+RUN chmod +x /usr/local/bin/buswatch-entrypoint && mkdir -p /data
+WORKDIR /repo/be-services
+EXPOSE 4000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-4000}/api/${BUSWATCH_HEALTH_PATH:-gateway}" || exit 1
+ENTRYPOINT ["/sbin/tini", "--", "buswatch-entrypoint"]

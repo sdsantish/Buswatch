@@ -52,8 +52,8 @@ export class StorageConfigService extends HotConfigService<StorageConfig> {
       publicBlobEndpoint: process.env.AZURITE_PUBLIC_BLOB_ENDPOINT ?? 'http://127.0.0.1:10000/devstoreaccount1',
       containerName: process.env.AZURITE_CONTAINER_NAME ?? 'buswatch-azurite',
       image: process.env.AZURITE_IMAGE ?? 'mcr.microsoft.com/azure-storage/azurite:latest',
-      composeFile: process.env.AZURITE_COMPOSE_FILE ? resolve(process.env.AZURITE_COMPOSE_FILE) : '',
-      composeService: process.env.AZURITE_COMPOSE_SERVICE ?? 'azurite',
+      composeFile: process.env.AZURITE_COMPOSE_FILE ?? resolve('../docker-compose.yml'),
+      composeService: process.env.AZURITE_COMPOSE_SERVICE ?? 'buswatch-azurite',
     };
   }
 

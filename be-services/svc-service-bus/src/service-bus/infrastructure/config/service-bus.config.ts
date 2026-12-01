@@ -68,7 +68,7 @@ export class ServiceBusConfigService extends HotConfigService<ServiceBusConfig> 
       countCap: Number(process.env.SERVICEBUS_COUNT_CAP ?? 1000),
       sessionTimeoutMs: Number(process.env.SERVICEBUS_SESSION_TIMEOUT_MS ?? 1500),
       composeFile: process.env.SERVICEBUS_COMPOSE_FILE ?? resolve('../docker-compose.yml'),
-      composeService: process.env.SERVICEBUS_COMPOSE_SERVICE ?? 'emulator',
+      composeService: process.env.SERVICEBUS_COMPOSE_SERVICE ?? 'buswatch-servicebus',
     };
   }
 

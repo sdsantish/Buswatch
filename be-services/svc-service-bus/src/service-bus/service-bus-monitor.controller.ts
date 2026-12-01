@@ -56,9 +56,9 @@ export class ServiceBusMonitorController {
       ready: { url: config.healthUrl, accept: (status) => status === 200 },
       compose: config.composeFile ? { file: config.composeFile, service: config.composeService || undefined } : undefined,
       containers: [
-        { containerName: 'servicebus-mssql', image: 'mcr.microsoft.com/mssql/server:2022-latest', ports: {}, waitForPorts: [], creatable: false },
+        { containerName: 'buswatch-mssql', image: 'mcr.microsoft.com/mssql/server:2022-latest', ports: {}, waitForPorts: [], creatable: false },
         {
-          containerName: 'servicebus-emulator',
+          containerName: 'buswatch-servicebus',
           image: 'mcr.microsoft.com/azure-messaging/servicebus-emulator:latest',
           ports: { '5672': '5672', '5300': '5300' },
           creatable: false,

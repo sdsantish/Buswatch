@@ -29,7 +29,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "oxlint --type-aware .",
     "format": "prettier --write \"**/src/**/*.ts\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:telemetry": "nest start svc-telemetry --watch",
+    "build:telemetry": "nest build svc-telemetry"
   },
   "dependencies": {
     "@azure/service-bus": "^7.10.0",

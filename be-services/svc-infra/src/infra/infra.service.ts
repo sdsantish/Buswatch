@@ -13,9 +13,9 @@ const PRESETS: Record<ServicePreset, Omit<StackDefinition, 'compose' | 'name'>> 
   'service-bus': {
     ready: { url: 'http://{host}:5300/health', accept: (status) => status === 200 },
     containers: [
-      { containerName: 'servicebus-mssql', image: 'mcr.microsoft.com/mssql/server:2022-latest', ports: {}, waitForPorts: [], creatable: false },
+      { containerName: 'buswatch-mssql', image: 'mcr.microsoft.com/mssql/server:2022-latest', ports: {}, waitForPorts: [], creatable: false },
       {
-        containerName: 'servicebus-emulator',
+        containerName: 'buswatch-servicebus',
         image: 'mcr.microsoft.com/azure-messaging/servicebus-emulator:latest',
         ports: { '5672': '5672', '5300': '5300' },
         creatable: false,
@@ -27,7 +27,7 @@ const PRESETS: Record<ServicePreset, Omit<StackDefinition, 'compose' | 'name'>> 
     ready: { url: 'http://{host}:10000/devstoreaccount1?comp=list', accept: (status) => status < 500 },
     containers: [
       {
-        containerName: 'azurite',
+        containerName: 'buswatch-azurite',
         image: 'mcr.microsoft.com/azure-storage/azurite:latest',
         ports: { '10000': '10000', '10001': '10001', '10002': '10002' },
         cmd: [
@@ -37,7 +37,7 @@ const PRESETS: Record<ServicePreset, Omit<StackDefinition, 'compose' | 'name'>> 
           '--tableHost', '0.0.0.0', '--tablePort', '10002',
           '--location', '/data', '--loose', '--skipApiVersionCheck',
         ],
-        binds: ['azurite-data:/data'],
+        binds: ['buswatch_azurite-data:/data'],
         waitForPorts: [10000],
         creatable: true,
       },

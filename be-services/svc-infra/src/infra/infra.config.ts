@@ -50,8 +50,8 @@ export class InfraConfigService extends HotConfigService<InfraConfig> {
       probeHost: process.env.BUSWATCH_PROBE_HOST ?? '',
       composeFiles: {
         // El compose de azure-local (desde be-services/ está en el directorio padre).
-        'service-bus': { file: resolve(process.env.BUSWATCH_COMPOSE_FILE ?? '../docker-compose.yml'), service: 'emulator' },
-        storage: { file: process.env.AZURITE_COMPOSE_FILE ?? '', service: '' },
+        'service-bus': { file: resolve(process.env.BUSWATCH_COMPOSE_FILE ?? '../docker-compose.yml'), service: 'buswatch-servicebus' },
+        storage: { file: resolve(process.env.BUSWATCH_COMPOSE_FILE ?? '../docker-compose.yml'), service: 'buswatch-azurite' },
       },
     };
   }
