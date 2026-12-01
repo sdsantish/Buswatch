@@ -46,6 +46,12 @@ export interface RealtimeServerEvents {
   /** Lote recibido en /v2/track, ya normalizado (el tipo vive en mfe-telemetry). */
   'telemetry:items': RoomEnvelope & { items: unknown[] }
   'telemetry:cleared': RoomEnvelope & { removed: number }
+  /** Intercambio del APIM local o emisión de token (los tipos viven en mfe-gateway). */
+  'gateway:traffic': RoomEnvelope & { entry: unknown }
+  'gateway:token': RoomEnvelope & { entry: unknown }
+  'gateway:cleared': RoomEnvelope & { kind: 'traffic' | 'tokens' | 'all' }
+  /** Cambiaron las App Registrations, APIs o Subscription Keys. */
+  'gateway:state': RoomEnvelope & { apps: number; apis: number; keys: number }
   /** Cambio de estado del emulador (se publica solo al cambiar). */
   'sb:status': RoomEnvelope & {
     status: 'up' | 'down'

@@ -1,9 +1,2 @@
-export * from './types.js'
-export * from './dto/gateway.dto.js'
-export { GatewayModule } from './gateway.module.js'
-export { GatewayAppModule } from './app.module.js'
-export { HotConfigService } from './services/hot-config.service.js'
-export { EntraIdService } from './services/entra-id.service.js'
-export { ApimProxyService } from './services/apim-proxy.service.js'
-export { EntraController } from './controllers/entra.controller.js'
-export { GatewayController } from './controllers/gateway.controller.js'
+export { GatewayModule } from './gateway/gateway.module.js';
+export { GATEWAY_RAW_ROUTES } from './gateway/apim.controller.js';
