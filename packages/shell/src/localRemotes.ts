@@ -18,4 +18,5 @@ export const LOCAL_REMOTES: Record<RemoteId, () => Promise<RemoteModule>> = {
   postgres: () => import('@buswatch/mfe-postgres/App'),
   sandbox: () => import('@buswatch/mfe-sandbox/App'),
   infra: () => import('@buswatch/mfe-infra/App'),
+  'container-apps': () => import('@buswatch/mfe-container-apps/App'),
 }

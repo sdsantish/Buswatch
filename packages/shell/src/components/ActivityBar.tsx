@@ -5,7 +5,7 @@ import { cx } from '@buswatch/shared-sdk/ui'
 import type { RemoteHealth } from '../remotes'
 import { RemoteIcon } from '../icons'
 
-export const shortcutFor = (id: RemoteId) => `Alt+${REMOTES.findIndex((remote) => remote.id === id) + 1}`
+export const shortcutFor = (id: RemoteId) => `Alt+${(REMOTES.findIndex((remote) => remote.id === id) + 1) % 10}`
 
 export function ActivityBar({
   activeId,

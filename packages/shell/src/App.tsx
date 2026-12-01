@@ -98,12 +98,13 @@ export default function App() {
         setPaletteOpen((open) => !open)
         return
       }
-      const digit = /^Digit([1-9])$/.exec(event.code)
+      const digit = /^Digit([0-9])$/.exec(event.code)
       if (event.altKey && !event.ctrlKey && !event.metaKey && digit) {
         event.preventDefault()
         event.stopPropagation()
         setPaletteOpen(false)
-        openModule(REMOTES[Number(digit[1]) - 1])
+        const module = REMOTES[(Number(digit[1]) + 9) % 10]
+        if (module) openModule(module)
       }
     }
     window.addEventListener('keydown', onKey, true)

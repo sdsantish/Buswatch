@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client'
 import type { RemoteId } from './types'
 
 /** Salas del WebSocket Hub del api-gateway (una por módulo). */
-export type RealtimeRoom = 'sb' | 'storage' | 'functions' | 'telemetry' | 'gateway' | 'vault' | 'postgres' | 'sandbox' | 'infra'
+export type RealtimeRoom = 'sb' | 'storage' | 'functions' | 'telemetry' | 'gateway' | 'vault' | 'postgres' | 'sandbox' | 'infra' | 'container-apps'
 
 export const ROOM_BY_MODULE: Record<RemoteId, RealtimeRoom> = {
   'service-bus': 'sb',
@@ -15,6 +15,7 @@ export const ROOM_BY_MODULE: Record<RemoteId, RealtimeRoom> = {
   postgres: 'postgres',
   sandbox: 'sandbox',
   infra: 'infra',
+  'container-apps': 'container-apps',
 }
 
 interface RoomEnvelope {
@@ -59,6 +60,12 @@ export interface RealtimeServerEvents {
     role?: string
     durationMs: number
   }
+  /** A Container App changed (deploy, scale, rollback, delete); app '' = environments. */
+  'container-apps:changed': RoomEnvelope & { app: string; removed?: boolean }
+  /** Progress line of a revision deploy (image, network, start, cleanup, done, failed). */
+  'container-apps:deploy': RoomEnvelope & { app: string; revision: string; phase: string; line?: string }
+  /** Lines of the replica this socket follows (container-apps:follow); stderr lines start with \u0001. */
+  'container-apps:log': { key: string; lines: string[]; ended?: boolean; code?: number }
   /** Acción start/stop/restart sobre un contenedor (DockerOrchestratorService.containerAction). */
   'infra:container': RoomEnvelope & { id: string; name: string; state: string; action: 'start' | 'stop' | 'restart' }
   /** Estado de una Function App local (building, starting, running, crashed, stopped). */
@@ -97,6 +104,8 @@ export interface RealtimeClientEvents {
   'room:leave': [room: RealtimeRoom, ack: { ok: boolean }]
   'sb:watch': [request: { target: unknown; subQueue?: string; maxMessages?: number; key: string }, ack: { ok: boolean; key: string }]
   'sb:unwatch': [request: Record<string, never>, ack: { ok: boolean }]
+  'container-apps:follow': [request: { replica: string; tail?: number; key: string }, ack: { ok: boolean; key: string; error?: string }]
+  'container-apps:unfollow': [request: Record<string, never>, ack: { ok: boolean }]
 }
 
 export type RealtimeEvent = keyof RealtimeServerEvents

@@ -25,7 +25,8 @@
     "@buswatch/mfe-vault": "workspace:*",
     "@buswatch/mfe-postgres": "workspace:*",
     "@buswatch/mfe-sandbox": "workspace:*",
-    "@buswatch/mfe-infra": "workspace:*"
+    "@buswatch/mfe-infra": "workspace:*",
+    "@buswatch/mfe-container-apps": "workspace:*"
   },
   "devDependencies": {
     "@module-federation/vite": "^1.25.1",

@@ -1,4 +1,4 @@
-/** Identificadores de los 9 microfrontends registrados en el shell. */
+/** Identificadores de los microfrontends registrados en el shell. */
 export type RemoteId =
   | 'service-bus'
   | 'storage'
@@ -9,6 +9,7 @@ export type RemoteId =
   | 'postgres'
   | 'sandbox'
   | 'infra'
+  | 'container-apps'
 
 export type RemoteCategory = 'core' | 'ops' | 'data'
 

@@ -97,5 +97,16 @@
     "description": "Docker & containers health",
     "category": "data",
     "icon": "container"
+  },
+  {
+    "id": "container-apps",
+    "packageName": "@buswatch/mfe-container-apps",
+    "federationName": "buswatch_container_apps",
+    "route": "/container-apps",
+    "port": 5190,
+    "title": "Container Apps",
+    "description": "Azure Container Apps: environments, revisions, scale and ingress",
+    "category": "core",
+    "icon": "boxes"
   }
 ]
