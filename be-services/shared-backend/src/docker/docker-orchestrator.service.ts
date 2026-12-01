@@ -454,7 +454,7 @@ export class DockerOrchestratorService {
   composeInvocation(): { command: string; prefix: string[]; mapPath: (path: string) => string } {
     const viaWsl = () => ({
       command: 'wsl',
-      prefix: [...(this.settings.wslDistro ? ['-d', this.settings.wslDistro] : []), '--', 'docker', 'compose'],
+      prefix: [...(this.settings.wslDistro ? ['-d', this.settings.wslDistro] : []), '--exec', 'docker', 'compose'],
       mapPath: toWslPath,
     });
     const viaDocker = () => ({ command: 'docker', prefix: ['compose'], mapPath: (path: string) => path });

@@ -12,7 +12,7 @@ export function dockerCommand() {
   if (hasDocker || process.platform !== 'win32') return { command: 'docker', prefix: [] }
   const distro = process.env.BUSWATCH_WSL_DISTRO
   // WSLENV pasa las variables a Linux (compose las usa para interpolar docker-compose.yml).
-  return { command: 'wsl', prefix: [...(distro ? ['-d', distro] : []), '--', 'docker'] }
+  return { command: 'wsl', prefix: [...(distro ? ['-d', distro] : []), '--exec', 'docker'] }
 }
 
 export function compose(args, options = {}) {

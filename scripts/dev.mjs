@@ -49,7 +49,7 @@ if (process.argv.includes('--no-infra')) {
   log('Skipping emulators (--no-infra)')
 } else {
   const { command } = dockerCommand()
-  const dockerOk = spawnSync(command, command === 'wsl' ? ['--', 'docker', 'info'] : ['info'], { stdio: 'ignore', shell: false }).status === 0
+  const dockerOk = spawnSync(command, command === 'wsl' ? ['--exec', 'docker', 'info'] : ['info'], { stdio: 'ignore', shell: false }).status === 0
   if (!dockerOk) {
     log('Docker is not running: starting without emulators (each module shows "Spin up").')
   } else {
