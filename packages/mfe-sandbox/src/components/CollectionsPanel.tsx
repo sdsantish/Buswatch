@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Copy, Folder, Plus, Search, Settings2, Trash2, X } from 'lucide-react'
-import { copyText, toast } from '@buswatch/shared-sdk'
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Plus, Search, Settings2, Trash2, X } from 'lucide-react'
+import { copyText, toast, useStoredState } from '@buswatch/shared-sdk'
 import { ConfirmDialog, Highlight, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { newRequest, newScenario, sandboxApi, statusTone, type Integration, type SandboxState } from '../api'
 import { EnvironmentsDialog } from './EnvironmentsDialog'
@@ -26,6 +26,11 @@ export function CollectionsPanel({
   const [creating, setCreating] = useState(false)
   const [toDelete, setToDelete] = useState<Integration | null>(null)
   const [environmentsOpen, setEnvironmentsOpen] = useState(false)
+  /** Ids of the collapsed integrations (remembered per browser). */
+  const [collapsed, setCollapsed] = useStoredState<string[]>('buswatch.sandbox.collapsed', [])
+  const allIds = state?.integrations.map((item) => item.id) ?? []
+  const allCollapsed = allIds.length > 0 && allIds.every((id) => collapsed.includes(id))
+  const toggle = (id: string) => setCollapsed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
   const q = query.trim().toLowerCase()
 
   const run = async <T,>(task: () => Promise<SandboxState>, success?: string, after?: (next: SandboxState) => T) => {
@@ -72,9 +77,20 @@ export function CollectionsPanel({
             <span className="label">Integrations</span>
             <Pill>{state?.integrations.length ?? 0}</Pill>
           </span>
-          <button className="icon-btn h-6 w-6" onClick={() => setCreating((value) => !value)} title="New integration" aria-label="New integration">
-            {creating ? <X size={13} /> : <Plus size={13} />}
-          </button>
+          <span className="flex items-center gap-0.5">
+            <button
+              className="icon-btn h-6 w-6"
+              onClick={() => setCollapsed(allCollapsed ? [] : allIds)}
+              disabled={!allIds.length}
+              title={allCollapsed ? 'Expand all' : 'Collapse all'}
+              aria-label={allCollapsed ? 'Expand all integrations' : 'Collapse all integrations'}
+            >
+              {allCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+            </button>
+            <button className="icon-btn h-6 w-6" onClick={() => setCreating((value) => !value)} title="New integration" aria-label="New integration">
+              {creating ? <X size={13} /> : <Plus size={13} />}
+            </button>
+          </span>
         </div>
         {creating && (
           <NewIntegration
@@ -113,16 +129,28 @@ export function CollectionsPanel({
           const endpoints = state.endpoints.filter((endpoint) => endpoint.integrationId === integration.id && (!q || `${endpoint.method} ${endpoint.path} ${integration.namespace}`.toLowerCase().includes(q)))
           const requests = state.requests.filter((request) => request.integrationId === integration.id && (!q || `${request.name} ${request.method} ${request.url}`.toLowerCase().includes(q)))
           if (q && !endpoints.length && !requests.length && !integration.name.toLowerCase().includes(q)) return null
+          // A filter shows the matches even inside a collapsed integration.
+          const open = Boolean(q) || !collapsed.includes(integration.id)
           return (
-            <section key={integration.id} className="mb-3">
-              <div className="group flex items-center gap-1.5 px-1 py-1">
-                <Folder size={12} className="text-faint" />
-                <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg" title={integration.description}>{integration.name}</span>
-                <span className="font-mono text-[10px] text-ghost">/{integration.namespace}</span>
+            <section key={integration.id} className={open ? 'mb-3' : 'mb-0.5'}>
+              <div className="group flex items-center gap-1 rounded px-1 py-1 hover:bg-raised">
+                <button className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => toggle(integration.id)} aria-expanded={open} title={integration.description}>
+                  <ChevronRight size={12} className={cx('shrink-0 text-faint transition-transform duration-150', open && 'rotate-90')} />
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">{integration.name}</span>
+                  {!open && (
+                    <span className="shrink-0 font-mono text-[10px] text-faint">
+                      {endpoints.length} mock{endpoints.length === 1 ? '' : 's'}
+                      {requests.length ? ` · ${requests.length} req` : ''}
+                    </span>
+                  )}
+                  <span className="shrink-0 font-mono text-[10px] text-ghost">/{integration.namespace}</span>
+                </button>
                 <button className="icon-btn h-5 w-5 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => setToDelete(integration)} aria-label={`Delete ${integration.name}`}>
                   <Trash2 size={11} />
                 </button>
               </div>
+              {open && (
+                <>
 
               <div className="flex items-center justify-between px-1 pt-1">
                 <span className="text-[10px] uppercase tracking-wide text-ghost">Inbound mocks</span>
@@ -182,6 +210,8 @@ export function CollectionsPanel({
                   </button>
                 )
               })}
+                </>
+              )}
             </section>
           )
         })}
