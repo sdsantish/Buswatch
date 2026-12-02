@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ClipboardPaste, FolderOpen, KeyRound, Plus, Rocket, Trash2 } from 'lucide-react'
-import { toast } from '@buswatch/shared-sdk'
+import { ChevronsDownUp, ChevronsUpDown, ClipboardPaste, FolderOpen, KeyRound, Maximize2, Minimize2, Plus, Rocket, Trash2 } from 'lucide-react'
+import { toast, useStoredState } from '@buswatch/shared-sdk'
 import { ErrorBanner, cx } from '@buswatch/shared-sdk/ui'
 import { APP_NAME, acaApi, emptyTemplate, shortRevision, type AppDetail, type EnvVar, type Environment, type ProjectInfo, type RevisionTemplate } from '../api'
 
@@ -75,6 +76,10 @@ export function DeployWorkbench({
   const [envFile, setEnvFile] = useState(initial.project?.envFile ?? '')
   const [secretsFile, setSecretsFile] = useState(initial.project?.secretsFile ?? '')
   const logRef = useRef<HTMLPreElement>(null)
+  const fullLogRef = useRef<HTMLPreElement>(null)
+  /** Deploy log height inside the panel; remembered per browser. */
+  const [logTall, setLogTall] = useStoredState('buswatch.container-apps.deployLogTall', false)
+  const [logFull, setLogFull] = useState(false)
   const firstDetection = useRef(Boolean(initial.project))
 
   useEffect(() => {
@@ -116,7 +121,16 @@ export function DeployWorkbench({
   }, [environments, environment, defaultEnvironment])
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
-  }, [deployLines.length])
+    fullLogRef.current?.scrollTo({ top: fullLogRef.current.scrollHeight })
+  }, [deployLines.length, logTall, logFull])
+  useEffect(() => {
+    if (!logFull) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLogFull(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [logFull])
 
   const errors = useMemo(() => {
     const list: string[] = []
@@ -442,18 +456,41 @@ export function DeployWorkbench({
 
         {(deployLines.length > 0 || provisioning) && (
           <section className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
               <span className="label">Deploy progress</span>
-              {app?.provisioning && <span className="font-mono text-[10px] text-[#93C5FD]">{shortRevision(app.provisioning.revision)} · {app.provisioning.phase}</span>}
+              {app?.provisioning && <span className="truncate font-mono text-[10px] text-[#93C5FD]">{shortRevision(app.provisioning.revision)} · {app.provisioning.phase}</span>}
+              <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                <button className="icon-btn h-6 w-6" onClick={() => setLogTall((current) => !current)} title={logTall ? 'Shrink log' : 'Taller log'} aria-label={logTall ? 'Shrink log' : 'Taller log'}>
+                  {logTall ? <ChevronsDownUp size={12} /> : <ChevronsUpDown size={12} />}
+                </button>
+                <button className="icon-btn h-6 w-6" onClick={() => setLogFull(true)} title="Full screen (Esc to close)" aria-label="Open log full screen">
+                  <Maximize2 size={11} />
+                </button>
+              </span>
             </div>
-            <pre ref={logRef} className="max-h-[220px] overflow-auto rounded border border-line bg-[#06080B] p-2 font-mono text-[10px] leading-[15px] text-muted">
-              {deployLines.map((line, index) => (
-                <div key={index} className={cx(line.startsWith('✓') && 'text-ok', line.startsWith('✗') && 'text-[#FCA5A5]', line.startsWith('▸') && 'text-fg')}>
-                  {line}
-                </div>
-              ))}
+            <pre ref={logRef} className={cx('overflow-auto rounded border border-line bg-[#06080B] p-2 font-mono text-[10px] leading-[15px] text-muted', logTall ? 'h-[60vh]' : 'max-h-[220px]')}>
+              <LogLines lines={deployLines} />
             </pre>
           </section>
+        )}
+        {logFull && createPortal(
+          <div className="fixed inset-0 z-50 flex animate-fade-in flex-col bg-black/70 p-6 backdrop-blur-[2px]" onMouseDown={() => setLogFull(false)}>
+            <div className="flex min-h-0 flex-1 flex-col rounded-md border border-line-strong bg-surface shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+              <header className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+                <span className="label">Deploy progress</span>
+                <span className="truncate font-mono text-[11px] text-fg">{app?.name ?? name}</span>
+                {app?.provisioning && <span className="font-mono text-[11px] text-[#93C5FD]">{shortRevision(app.provisioning.revision)} · {app.provisioning.phase}</span>}
+                <span className="ml-auto font-mono text-[10px] text-ghost">{deployLines.length} lines</span>
+                <button className="icon-btn h-7 w-7" onClick={() => setLogFull(false)} title="Exit full screen (Esc)" aria-label="Exit full screen">
+                  <Minimize2 size={13} />
+                </button>
+              </header>
+              <pre ref={fullLogRef} className="min-h-0 flex-1 overflow-auto bg-[#06080B] p-3 font-mono text-xs leading-[18px] text-muted">
+                <LogLines lines={deployLines} />
+              </pre>
+            </div>
+          </div>,
+          document.body,
         )}
       </div>
 
@@ -467,3 +504,15 @@ export function DeployWorkbench({
   )
 }
 
+
+function LogLines({ lines }: { lines: string[] }) {
+  return (
+    <>
+      {lines.map((line, index) => (
+        <div key={index} className={cx(line.startsWith('✓') && 'text-ok', line.startsWith('✗') && 'text-[#FCA5A5]', line.startsWith('▸') && 'text-fg')}>
+          {line}
+        </div>
+      ))}
+    </>
+  )
+}
