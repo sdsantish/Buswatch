@@ -228,7 +228,24 @@ function slug(value: string): string {
   return clean.slice(0, 32).replace(/-+$/, '') || 'app';
 }
 
-/** Dockerfile content for the GENERATED options (built with the project folder as context). */
+/**
+ * Files the GENERATED Dockerfiles copy, relative to the project. They are staged in a context of their own
+ * so the project's .dockerignore (often written for another Dockerfile, e.g. a native runner) does not apply.
+ */
+export function generatedContextFiles(id: string, projectPath: string): string[] {
+  if (id === GENERATED.quarkusJvm) {
+    if (!existsSync(join(projectPath, 'target', 'quarkus-app', 'quarkus-run.jar'))) {
+      throw new Error('target/quarkus-app/quarkus-run.jar not found: the pre-build must package the Quarkus app (e.g. mvnw.cmd package -DskipTests)');
+    }
+    return ['target/quarkus-app'];
+  }
+  const target = join(projectPath, 'target');
+  const jars = existsSync(target) ? readdirSync(target).filter((name) => name.endsWith('.jar')) : [];
+  if (!jars.length) throw new Error('No .jar in target/: the pre-build must package the application (e.g. mvnw.cmd package -DskipTests)');
+  return jars.map((name) => `target/${name}`);
+}
+
+/** Dockerfile content for the GENERATED options (built with the staged context of generatedContextFiles). */
 export function generatedDockerfile(id: string, javaRelease = 21): string {
   const base = `eclipse-temurin:${javaRelease}-jre`;
   if (id === GENERATED.quarkusJvm) {

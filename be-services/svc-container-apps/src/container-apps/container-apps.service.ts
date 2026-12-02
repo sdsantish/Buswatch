@@ -1,14 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { ConfigStore, DockerOrchestratorService, RealtimeService, resolveDataDir } from '@buswatch/shared-backend';
 import { ContainerAppsConfigService } from './container-apps.config.js';
 import type { CreateAppDto, ImportStateDto, RevisionTemplateDto } from './container-apps.dto.js';
 import { IngressService } from './ingress.service.js';
-import { generatedDockerfile, keyVaultReference, parseEnvFile } from './project.js';
+import { generatedContextFiles, generatedDockerfile, keyVaultReference, parseEnvFile } from './project.js';
 
 export type RevisionTemplate = InstanceType<typeof RevisionTemplateDto>;
 
@@ -561,17 +561,25 @@ export class ContainerAppsService implements OnModuleInit {
       });
     }
     let dockerfile = this.projectFile(project.path, project.dockerfile);
+    let context = project.path;
     if (project.dockerfile.startsWith('@buswatch/')) {
-      // Generated Dockerfiles live in .buswatch-data, never in the developer's repository.
+      // Generated Dockerfiles live in .buswatch-data, never in the developer's repository. Their build context
+      // is staged next to them with only the packaged app: the project's .dockerignore is written for the
+      // project's own Dockerfile (e.g. one that copies only a native runner) and would hide target/.
       const dir = join(resolveDataDir(), 'container-apps', app.name);
       await mkdir(dir, { recursive: true });
       dockerfile = join(dir, 'Dockerfile');
       await writeFile(dockerfile, generatedDockerfile(project.dockerfile, project.javaRelease));
       log(`  generated Dockerfile (${project.dockerfile}) → ${dockerfile}`);
+      context = join(dir, 'context');
+      await rm(context, { recursive: true, force: true });
+      const files = generatedContextFiles(project.dockerfile, project.path);
+      for (const file of files) await cp(join(project.path, file), join(context, file), { recursive: true });
+      log(`  build context: ${files.join(', ')} → ${context}`);
     }
     const tag = `buswatch-aca/${app.name}:rev${String(revision.index).padStart(3, '0')}`;
-    log(`  docker build -t ${tag} -f ${dockerfile} ${project.path}`);
-    await this.stream(['build', '-t', tag, '-f', this.docker.dockerPath(dockerfile), this.docker.dockerPath(project.path)], log, 'docker build');
+    log(`  docker build -t ${tag} -f ${dockerfile} ${context}`);
+    await this.stream(['build', '-t', tag, '-f', this.docker.dockerPath(dockerfile), this.docker.dockerPath(context)], log, 'docker build');
     return tag;
   }
 
