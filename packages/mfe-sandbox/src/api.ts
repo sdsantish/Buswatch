@@ -76,6 +76,8 @@ export interface HttpRequest {
   settings: { timeoutMs?: number; followRedirects: boolean; verifyTls: boolean }
   /** Folder of the integration that holds it; null = at the root. */
   folderId?: string | null
+  /** Free notes (what it is for, where it lands…). */
+  description?: string
   createdAt: string
 }
 

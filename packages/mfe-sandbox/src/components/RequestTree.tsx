@@ -96,7 +96,8 @@ export function RequestTree({
       onClick={() => onSelect(request.id)}
       className={cx('flex w-full min-w-0 items-center gap-1.5 rounded py-1.5 pr-1.5 text-left', selectedId === request.id ? 'bg-act-soft' : 'hover:bg-raised')}
       style={{ paddingLeft: 6 + depth * 14 }}
-      title={`${request.method} ${request.url}`}
+      title={`${request.method} ${request.url}${request.description ? `
+${request.description}` : ''}`}
     >
       <span className={cx('w-11 shrink-0 font-mono text-[10px] font-semibold', METHOD_TINT[request.method] ?? 'text-muted')}>{request.method}</span>
       <span className="min-w-0 flex-1 truncate text-[11px] text-fg">

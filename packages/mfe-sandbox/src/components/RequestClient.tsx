@@ -207,6 +207,15 @@ export function RequestClient({
         </button>
       </div>
 
+      <input
+        className="mx-3 mt-2 h-7 rounded border border-transparent bg-transparent px-1.5 text-[11px] text-muted outline-none placeholder:text-ghost hover:border-line focus:border-act-line focus:bg-surface"
+        value={draft.description ?? ''}
+        onChange={(event) => patch({ description: event.target.value || undefined })}
+        placeholder="Add a description…"
+        maxLength={2000}
+        aria-label="Description"
+      />
+
       {/* Method, URL, send */}
       <div className="flex items-center gap-2 px-3 py-2.5">
         <div className="flex min-w-0 flex-1 overflow-hidden rounded border border-line-strong bg-surface focus-within:border-act-line">

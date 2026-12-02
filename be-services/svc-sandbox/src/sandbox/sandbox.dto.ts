@@ -297,6 +297,12 @@ export class HttpRequestDto {
   @IsOptional()
   @IsString()
   folderId?: string | null;
+
+  /** Free notes (what it is for, where it lands…). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
 }
 
 /** Folder that groups the saved requests of an integration; folders nest through parentId. */
