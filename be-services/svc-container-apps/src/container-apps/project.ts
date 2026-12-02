@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve } from 'node:path';
 
 /** Dockerfiles that Buswatch generates outside the repository (never written into the project). */
 export const GENERATED = {
@@ -245,9 +245,25 @@ export function generatedContextFiles(id: string, projectPath: string): string[]
   return jars.map((name) => `target/${name}`);
 }
 
+/** Folder of the build context (and of the image) with the project's local files, see localFilesDir. */
+export const LOCAL_FILES_CONTEXT = 'buswatch-files';
+export const LOCAL_FILES_IMAGE_PATH = '/buswatch/files';
+
+/**
+ * Local-only files for the replicas (certificates, PEMs, fixtures): a `local-files/` folder next to the project's
+ * env file (e.g. pipelines/config/local-files/). The generated Dockerfiles copy it to /buswatch/files/, so a
+ * variable can point at /buswatch/files/<name>. Relative to the project; undefined when there is none.
+ */
+export function localFilesDir(projectPath: string, envFile?: string): string | undefined {
+  const dir = posix.join(envFile ? posix.dirname(envFile.replace(/\\/g, '/')) : '.', 'local-files');
+  const full = join(projectPath, dir);
+  return existsSync(full) && statSync(full).isDirectory() ? dir : undefined;
+}
+
 /** Dockerfile content for the GENERATED options (built with the staged context of generatedContextFiles). */
-export function generatedDockerfile(id: string, javaRelease = 21): string {
+export function generatedDockerfile(id: string, javaRelease = 21, localFiles = false): string {
   const base = `eclipse-temurin:${javaRelease}-jre`;
+  const files = localFiles ? [`COPY ${LOCAL_FILES_CONTEXT}/ ${LOCAL_FILES_IMAGE_PATH}/`] : [];
   if (id === GENERATED.quarkusJvm) {
     return [
       `FROM ${base}`,
@@ -256,13 +272,14 @@ export function generatedDockerfile(id: string, javaRelease = 21): string {
       'COPY target/quarkus-app/*.jar /deployments/',
       'COPY target/quarkus-app/app/ /deployments/app/',
       'COPY target/quarkus-app/quarkus/ /deployments/quarkus/',
+      ...files,
       'ENV QUARKUS_HTTP_HOST=0.0.0.0',
       'EXPOSE 8080',
       'ENTRYPOINT ["java", "-jar", "/deployments/quarkus-run.jar"]',
       '',
     ].join('\n');
   }
-  return [`FROM ${base}`, 'WORKDIR /app', 'COPY target/*.jar /app/', 'EXPOSE 8080', 'ENTRYPOINT ["sh", "-c", "exec java -jar $(ls -t /app/*.jar | grep -v -- -plain.jar | head -1)"]', ''].join('\n');
+  return [`FROM ${base}`, 'WORKDIR /app', 'COPY target/*.jar /app/', ...files, 'EXPOSE 8080', 'ENTRYPOINT ["sh", "-c", "exec java -jar $(ls -t /app/*.jar | grep -v -- -plain.jar | head -1)"]', ''].join('\n');
 }
 
 /**

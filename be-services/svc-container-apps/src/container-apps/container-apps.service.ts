@@ -8,7 +8,7 @@ import { ConfigStore, DockerOrchestratorService, RealtimeService, resolveDataDir
 import { ContainerAppsConfigService } from './container-apps.config.js';
 import type { CreateAppDto, ImportStateDto, RevisionTemplateDto } from './container-apps.dto.js';
 import { IngressService } from './ingress.service.js';
-import { generatedContextFiles, generatedDockerfile, keyVaultReference, parseEnvFile } from './project.js';
+import { LOCAL_FILES_CONTEXT, LOCAL_FILES_IMAGE_PATH, generatedContextFiles, generatedDockerfile, keyVaultReference, localFilesDir, parseEnvFile } from './project.js';
 
 export type RevisionTemplate = InstanceType<typeof RevisionTemplateDto>;
 
@@ -569,13 +569,18 @@ export class ContainerAppsService implements OnModuleInit {
       const dir = join(resolveDataDir(), 'container-apps', app.name);
       await mkdir(dir, { recursive: true });
       dockerfile = join(dir, 'Dockerfile');
-      await writeFile(dockerfile, generatedDockerfile(project.dockerfile, project.javaRelease));
+      const localFiles = localFilesDir(project.path, project.envFile);
+      await writeFile(dockerfile, generatedDockerfile(project.dockerfile, project.javaRelease, Boolean(localFiles)));
       log(`  generated Dockerfile (${project.dockerfile}) → ${dockerfile}`);
       context = join(dir, 'context');
       await rm(context, { recursive: true, force: true });
       const files = generatedContextFiles(project.dockerfile, project.path);
       for (const file of files) await cp(join(project.path, file), join(context, file), { recursive: true });
       log(`  build context: ${files.join(', ')} → ${context}`);
+      if (localFiles) {
+        await cp(join(project.path, localFiles), join(context, LOCAL_FILES_CONTEXT), { recursive: true });
+        log(`  local files: ${localFiles}/ → ${LOCAL_FILES_IMAGE_PATH}/ in the image`);
+      }
     }
     const tag = `buswatch-aca/${app.name}:rev${String(revision.index).padStart(3, '0')}`;
     log(`  docker build -t ${tag} -f ${dockerfile} ${context}`);
