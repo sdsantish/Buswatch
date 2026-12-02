@@ -29,6 +29,11 @@ export class CreateIdentityDto {
   @MinLength(1)
   @MaxLength(80)
   name!: string;
+
+  /** The same clientId as in Azure, so local settings keep their values (default: a new one). */
+  @IsOptional()
+  @IsUUID()
+  clientId?: string;
 }
 
 export class CreateAssignmentDto {
@@ -40,7 +45,7 @@ export class CreateAssignmentDto {
 
   /** '*' = the whole account, otherwise a container or queue name. */
   @IsString()
-  @Matches(RESOURCE_NAME, { message: 'resource must be * or a container / queue name (lowercase letters, digits and -)' })
+  @Matches(RESOURCE_NAME, { message: 'resource must be * or a container, queue or secret name (letters, digits and -)' })
   resource!: string;
 }
 
@@ -186,7 +191,7 @@ class ImportIdentityDto extends CreateIdentityDto {
   id!: string;
 
   @IsUUID()
-  clientId!: string;
+  declare clientId: string;
 
   @IsUUID()
   principalId!: string;

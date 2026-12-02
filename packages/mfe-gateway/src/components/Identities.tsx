@@ -4,7 +4,7 @@ import { copyText } from '@buswatch/shared-sdk'
 import { Pill } from '@buswatch/shared-sdk/ui'
 import type { GatewayView, ManagedIdentity, RoleAssignment } from '../api'
 
-const RESOURCE = /^(\*|[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?|\$root|\$logs|\$web)$/
+const RESOURCE = /^(\*|\$root|\$logs|\$web|[A-Za-z0-9][A-Za-z0-9-]{0,126})$/
 
 /** Role assignments of one principal (managed identity or app registration), with an inline form to add one. */
 export function RoleAssignments({
@@ -27,14 +27,14 @@ export function RoleAssignments({
   const mine = view.assignments.filter((item) => item.principalClientId === principalClientId)
   const definition = view.roleDefinitions?.[role]
   const target = resource.trim() || '*'
-  const error = RESOURCE.test(target) ? null : 'Use * or a container / queue name (lowercase letters, digits, "-")'
+  const error = RESOURCE.test(target) ? null : 'Use * or a container, queue or secret name (letters, digits, "-")'
 
   return (
     <div className="mt-1 space-y-0.5">
       {mine.map((item) => (
         <div key={item.id} className="group/role flex items-center gap-1 text-[10px]">
-          <Pill tone={view.roleDefinitions?.[item.role]?.service === 'queue' ? 'warn' : 'act'} title={view.roleDefinitions?.[item.role]?.description}>
-            {item.role.replace(/^Storage /, '')}
+          <Pill tone={view.roleDefinitions?.[item.role]?.service === 'queue' ? 'warn' : view.roleDefinitions?.[item.role]?.service === 'keyvault' ? 'ok' : 'act'} title={view.roleDefinitions?.[item.role]?.description}>
+            {item.role.replace(/^(Storage|Key Vault) /, '')}
           </Pill>
           <span className="min-w-0 flex-1 truncate font-mono text-faint" title={item.resource === '*' ? 'Whole storage account' : item.resource}>
             {item.resource === '*' ? 'account' : item.resource}
@@ -64,9 +64,9 @@ export function RoleAssignments({
           </select>
           <input
             className="input h-7 font-mono text-[11px]"
-            placeholder={definition?.service === 'queue' ? 'Queue name, or * for every queue' : 'Container name, or * for every container'}
+            placeholder={definition?.service === 'queue' ? 'Queue name, or * for every queue' : definition?.service === 'keyvault' ? 'Secret name, or * for every secret' : 'Container name, or * for every container'}
             value={resource}
-            onChange={(event) => setResource(event.target.value.toLowerCase())}
+            onChange={(event) => setResource(definition?.service === 'keyvault' ? event.target.value : event.target.value.toLowerCase())}
             spellCheck={false}
             autoFocus
           />
@@ -79,7 +79,7 @@ export function RoleAssignments({
         </form>
       ) : (
         <button className="flex items-center gap-1 text-[10px] text-faint hover:text-fg" onClick={() => setAdding(true)}>
-          <Plus size={10} /> Storage role
+          <Plus size={10} /> Role
         </button>
       )}
     </div>

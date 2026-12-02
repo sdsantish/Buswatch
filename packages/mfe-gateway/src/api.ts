@@ -53,7 +53,7 @@ export interface RoleAssignment {
 }
 
 export interface RoleDefinition {
-  service: 'blob' | 'queue'
+  service: 'blob' | 'queue' | 'keyvault'
   actions: string[]
   description: string
 }
@@ -155,7 +155,7 @@ export const gatewayApi = {
   createKey: (name: string) => apiFetch<GatewayView>(`${BASE}/keys`, json('POST', { name })),
   setKeyActive: (id: string, active: boolean) => apiFetch<GatewayView>(`${BASE}/keys/${id}`, json('PATCH', { active })),
   deleteKey: (id: string) => apiFetch<GatewayView>(`${BASE}/keys/${id}`, json('DELETE')),
-  createIdentity: (name: string) => apiFetch<GatewayView>(`${BASE}/identities`, json('POST', { name })),
+  createIdentity: (name: string, clientId?: string) => apiFetch<GatewayView>(`${BASE}/identities`, json('POST', { name, ...(clientId ? { clientId } : {}) })),
   deleteIdentity: (id: string) => apiFetch<GatewayView>(`${BASE}/identities/${id}`, json('DELETE')),
   createAssignment: (input: { principalClientId: string; role: string; resource: string }) => apiFetch<GatewayView>(`${BASE}/assignments`, json('POST', input)),
   deleteAssignment: (id: string) => apiFetch<GatewayView>(`${BASE}/assignments/${id}`, json('DELETE')),

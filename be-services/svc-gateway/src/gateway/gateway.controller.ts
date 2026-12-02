@@ -56,7 +56,7 @@ export class GatewayAdminController {
 
   @Post('identities')
   async createIdentity(@Body() dto: CreateIdentityDto, @Req() req: Request) {
-    await this.state.createIdentity(dto.name);
+    await this.state.createIdentity(dto.name, dto.clientId);
     return this.view(req);
   }
 

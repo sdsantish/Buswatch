@@ -194,8 +194,10 @@ export class GatewayStateService implements OnModuleInit {
     void this.commit({ ...this.state, keys: this.state.keys.map((key) => (key.id === id ? { ...key, lastUsedAt: at, useCount: (key.useCount ?? 0) + 1 } : key)) }, false);
   }
 
-  createIdentity(name: string): Promise<GatewayState> {
-    const identity: ManagedIdentity = { id: randomUUID(), name: name.trim(), clientId: randomUUID(), principalId: randomUUID(), createdAt: new Date().toISOString() };
+  createIdentity(name: string, clientId?: string): Promise<GatewayState> {
+    const wanted = clientId?.toLowerCase();
+    if (wanted && (this.identityByClientId(wanted) || this.appByClientId(wanted))) throw new ConflictException(`clientId ${wanted} is already used by another identity or app`);
+    const identity: ManagedIdentity = { id: randomUUID(), name: name.trim(), clientId: wanted ?? randomUUID(), principalId: randomUUID(), createdAt: new Date().toISOString() };
     return this.commit({ ...this.state, identities: [...this.state.identities, identity] });
   }
 
