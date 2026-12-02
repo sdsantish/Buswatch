@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { IsBoolean, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsInt, IsString, IsUrl, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ConfigStore, HotConfigService, RealtimeService } from '@buswatch/shared-backend';
 
 export class VaultConfigDto {
@@ -15,6 +15,22 @@ export class VaultConfigDto {
   @MaxLength(120)
   @Matches(/^[A-Za-z0-9._-]+\.json$/, { message: 'fileName must be a plain *.json file name' })
   fileName!: string;
+
+  /**
+   * Azure Key Vault data plane over HTTPS with Entra auth (challenge, managed identity token, Key Vault
+   * Secrets User/Officer roles): the Key Vault SDK works unchanged with AZURE_KEYVAULT_URL=https://localhost:<port>/.
+   */
+  @IsBoolean()
+  keyVaultHttpsEnabled!: boolean;
+
+  @IsInt()
+  @Min(1)
+  @Max(65_535)
+  keyVaultHttpsPort!: number;
+
+  /** Identity & Gateway (signing keys and role assignments). */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  identityUrl!: string;
 }
 
 export type VaultConfig = InstanceType<typeof VaultConfigDto>;
@@ -31,6 +47,9 @@ export class VaultConfigService extends HotConfigService<VaultConfig> {
     return {
       inheritDefaultLabel: (process.env.VAULT_INHERIT_DEFAULT_LABEL ?? 'true') !== 'false',
       fileName: process.env.VAULT_FILE ?? 'buswatch-vault.json',
+      keyVaultHttpsEnabled: process.env.VAULT_KEYVAULT_HTTPS !== 'false',
+      keyVaultHttpsPort: Number(process.env.VAULT_KEYVAULT_HTTPS_PORT ?? 10_102),
+      identityUrl: process.env.VAULT_IDENTITY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
     };
   }
 

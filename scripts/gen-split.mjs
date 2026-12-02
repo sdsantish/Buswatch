@@ -39,6 +39,11 @@ const EXTRA = {
     // Storage RBAC proxy (HTTPS): Blob and Queue.
     ports: ['10100:10100', '10101:10101'],
   },
+  vault: {
+    env: gatewayRemote ? [`VAULT_IDENTITY_URL: http://buswatch-svc-gateway:${svcPort(gatewayRemote)}`] : [],
+    // Key Vault over HTTPS (Entra auth).
+    ports: ['10102:10102'],
+  },
   'container-apps': {
     // External ingress of each Container App.
     ports: ['18080-18099:18080-18099'],

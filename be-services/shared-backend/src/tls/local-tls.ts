@@ -20,7 +20,8 @@ export interface LocalTls {
   keyPem: string;
 }
 
-const SERVER_NAMES = ['localhost', 'buswatch-backend', 'host.docker.internal'];
+// vault.localtest.me (public DNS → 127.0.0.1): the Key Vault SDKs need a vault host below the challenge domain.
+const SERVER_NAMES = ['localhost', 'buswatch-backend', 'host.docker.internal', 'localtest.me', '*.localtest.me'];
 
 export function localTlsDir(): string {
   return join(resolveDataDir(), 'tls');

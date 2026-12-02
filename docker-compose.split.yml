@@ -141,6 +141,9 @@ services:
       BUSWATCH_APP: svc-vault
       PORT: "4006"
       BUSWATCH_HEALTH_PATH: vault/config
+      VAULT_IDENTITY_URL: http://buswatch-svc-gateway:4005
+    ports:
+      - "10102:10102"
 
   buswatch-svc-postgres:
     <<: *svc

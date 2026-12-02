@@ -4,6 +4,7 @@ import { EXPORT_FORMATS, generate, type ExportFormat } from './exporters.js';
 import { CreateLabelDto, ImportVaultDto, LABEL_PATTERN, UpsertItemDto } from './vault.dto.js';
 import { VaultConfigService } from './vault.config.js';
 import { DEFAULT_LABEL, VaultStoreService, type VaultItem } from './vault-store.service.js';
+import { KeyVaultHttpsService } from './keyvault-https.service.js';
 
 function base(req: Request) {
   return `${req.protocol}://${req.get('x-forwarded-host') ?? req.get('host')}`;
@@ -21,10 +22,17 @@ export class VaultAdminController {
   constructor(
     private readonly vault: VaultStoreService,
     private readonly hot: VaultConfigService,
+    private readonly keyVaultHttps: KeyVaultHttpsService,
   ) {}
 
   private view() {
     return { ...this.vault.snapshot(), file: this.vault.path, inheritDefaultLabel: this.hot.config.inheritDefaultLabel };
+  }
+
+  /** State of the HTTPS Key Vault endpoint (Entra auth) used by the Key Vault SDKs. */
+  @Get('keyvault-https')
+  keyVaultHttpsStatus() {
+    return this.keyVaultHttps.status();
   }
 
   @Get('items')
