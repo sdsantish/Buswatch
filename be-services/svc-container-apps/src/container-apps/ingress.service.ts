@@ -13,6 +13,22 @@ interface Listener {
   lastError?: string;
 }
 
+/** W3C baggage entry the ingress adds when the request carries x-api-key (the key's value is never copied). */
+export const API_KEY_BAGGAGE = 'buswatch.apikey=present';
+
+/**
+ * Marks requests that came with x-api-key in their `baggage` header. Apps that propagate baggage (OpenTelemetry
+ * with the baggage propagator) copy it to what they publish, e.g. the "baggage" application property of a Service
+ * Bus message, so a subscription rule like `baggage LIKE '%buswatch.apikey=present%'` can tell the two paths apart.
+ */
+export function apiKeyBaggage(headers: IncomingMessage['headers']): { baggage?: string } {
+  const key = headers['x-api-key'];
+  if (!key || (Array.isArray(key) && !key.length)) return {};
+  const current = [headers.baggage].flat().filter(Boolean).join(',');
+  if (current.split(',').some((entry) => entry.split(';')[0].trim() === API_KEY_BAGGAGE)) return { baggage: current };
+  return { baggage: current ? `${current},${API_KEY_BAGGAGE}` : API_KEY_BAGGAGE };
+}
+
 export interface IngressInfo {
   port: number;
   listening: boolean;
@@ -113,7 +129,7 @@ export class IngressService implements OnModuleDestroy {
       return;
     }
     const outgoing = httpRequest(
-      { host: target.host, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-proto': 'http', traceparent: trace.traceparent } },
+      { host: target.host, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-proto': 'http', traceparent: trace.traceparent, ...apiKeyBaggage(req.headers) } },
       (response) => {
         res.writeHead(response.statusCode ?? 502, response.statusMessage, response.headers);
         response.pipe(res);
