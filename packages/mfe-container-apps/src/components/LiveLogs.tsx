@@ -26,6 +26,11 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
   const keyRef = useRef('')
   const boxRef = useRef<HTMLDivElement>(null)
   const current = replica && replicas.some((item) => item.name === replica) ? replica : replicas.find((item) => item.state === 'running')?.name ?? replicas[0]?.name ?? null
+  const currentReplica = replicas.find((item) => item.name === current)
+  // A restart or redeploy keeps the replica name but starts another container (or the same one again): follow it anew.
+  const incarnation = currentReplica ? `${currentReplica.id}:${currentReplica.startedAt ?? ''}` : ''
+  const running = currentReplica?.state === 'running'
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!current || !connected) return
@@ -49,7 +54,14 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
       keyRef.current = ''
       realtime.emit('container-apps:unfollow', {})
     }
-  }, [current, connected])
+  }, [current, incarnation, attempt, connected])
+
+  // The stream ends when the container stops; if the replica is (again) running, follow it after a moment.
+  useEffect(() => {
+    if (!ended || !running) return
+    const timer = setTimeout(() => setAttempt((value) => value + 1), 3000)
+    return () => clearTimeout(timer)
+  }, [ended, running])
 
   const needle = (level ?? query).trim().toLowerCase()
   const visible = useMemo(() => (needle ? lines.filter((line) => line.text.toLowerCase().includes(needle)) : lines), [lines, needle])
@@ -125,7 +137,14 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
             </div>
           )
         })}
-        {ended && <p className="mt-1 text-faint">{ended}</p>}
+        {ended && (
+          <p className="mt-1 text-faint">
+            {ended} {running ? 'Reconnecting…' : ''}
+            <button className="ml-2 text-[#93C5FD] hover:underline" onClick={() => setAttempt((value) => value + 1)}>
+              Reconnect now
+            </button>
+          </p>
+        )}
       </div>
     </div>
   )
