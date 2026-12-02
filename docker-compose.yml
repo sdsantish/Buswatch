@@ -164,6 +164,8 @@ services:
       - "10101:10101"
       # Key Vault over HTTPS with Entra auth (Key Vault SDKs with ManagedIdentityCredential).
       - "10102:10102"
+      # APIM (/apim) over HTTPS with the local CA, for clients that require an https gateway URL.
+      - "10443:10443"
       # Container Apps: external ingress of each app (ingressPortStart and up).
       - "18080-18099:18080-18099"
     depends_on:

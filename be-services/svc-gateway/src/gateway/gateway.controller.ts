@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { requestBase } from './entra.controller.js';
 import { EntraService } from './entra.service.js';
+import { ApimHttpsService } from './apim-https.service.js';
 import { CreateAppDto, CreateAssignmentDto, CreateIdentityDto, CreateKeyDto, GenerateTokenDto, ImportStateDto, InspectTokenDto, UpdateKeyDto, UpsertApiDto } from './gateway.dto.js';
 import { GatewayLogService } from './gateway-log.service.js';
 import { GatewayStateService } from './gateway-state.service.js';
@@ -17,10 +18,11 @@ export class GatewayAdminController {
     private readonly entra: EntraService,
     private readonly log: GatewayLogService,
     private readonly hot: GatewayConfigService,
+    private readonly apimHttps: ApimHttpsService,
   ) {}
 
   private view(req: Request) {
-    return { ...this.state.get(), endpoints: this.entra.endpoints(requestBase(req)), kid: this.entra.kid, identityHeader: this.hot.config.identityHeader, roleDefinitions: ROLE_DEFINITIONS };
+    return { ...this.state.get(), endpoints: this.entra.endpoints(requestBase(req)), kid: this.entra.kid, identityHeader: this.hot.config.identityHeader, roleDefinitions: ROLE_DEFINITIONS, apimHttps: this.apimHttps.status() };
   }
 
   @Get('state')
@@ -104,7 +106,7 @@ export class GatewayAdminController {
 
   @Post('keys')
   async createKey(@Body() dto: CreateKeyDto, @Req() req: Request) {
-    await this.state.createKey(dto.name);
+    await this.state.createKey(dto.name, dto.key || undefined);
     return this.view(req);
   }
 

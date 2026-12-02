@@ -21,6 +21,8 @@ export interface ApiRoute {
   prefix: string;
   targetUrl: string;
   requireSubscription: boolean;
+  /** Header that carries the subscription key (Azure: subscriptionKeyParameterNames.header). Lowercase. */
+  subscriptionKeyHeader?: string;
   requireJwt: boolean;
   requiredAudience?: string;
   requiredScopes: string[];
@@ -143,6 +145,7 @@ export class GatewayStateService implements OnModuleInit {
       prefix: dto.prefix,
       targetUrl: dto.targetUrl.replace(/\/+$/, ''),
       requireSubscription: dto.requireSubscription,
+      subscriptionKeyHeader: dto.subscriptionKeyHeader?.trim().toLowerCase() || undefined,
       requireJwt: dto.requireJwt,
       requiredAudience: dto.requiredAudience?.trim() || undefined,
       requiredScopes: unique(dto.requiredScopes),
@@ -169,8 +172,10 @@ export class GatewayStateService implements OnModuleInit {
     return this.state.apis.find((api) => api.prefix === prefix);
   }
 
-  createKey(name: string): Promise<GatewayState> {
-    const key: SubscriptionKey = { id: randomUUID(), name: name.trim(), key: randomBytes(16).toString('hex'), active: true, createdAt: new Date().toISOString(), useCount: 0 };
+  /** value: a given key (as Azure lets you set a subscription's primary key), otherwise a random one. */
+  createKey(name: string, value?: string): Promise<GatewayState> {
+    if (value && this.keyByValue(value)) throw new ConflictException('Another subscription already uses that key');
+    const key: SubscriptionKey = { id: randomUUID(), name: name.trim(), key: value || randomBytes(16).toString('hex'), active: true, createdAt: new Date().toISOString(), useCount: 0 };
     return this.commit({ ...this.state, keys: [...this.state.keys, key] });
   }
 

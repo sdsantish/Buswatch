@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { IsInt, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ConfigStore, HotConfigService, RealtimeService } from '@buswatch/shared-backend';
 
 export class GatewayConfigDto {
@@ -31,6 +31,15 @@ export class GatewayConfigDto {
   @Matches(/^[A-Za-z0-9._-]{8,128}$/, { message: 'identityHeader must be 8-128 letters, digits, . _ or -' })
   identityHeader!: string;
 
+  /** APIM over HTTPS too (local CA): for clients that require an https URL. */
+  @IsBoolean()
+  apimHttpsEnabled!: boolean;
+
+  @IsInt()
+  @Min(1)
+  @Max(65_535)
+  apimHttpsPort!: number;
+
   /** Entradas que guarda cada log (tráfico y tokens). */
   @IsInt()
   @Min(50)
@@ -52,12 +61,25 @@ export class GatewayConfigService extends HotConfigService<GatewayConfig> {
       issuerBaseUrl: process.env.GATEWAY_ISSUER_BASE_URL ?? '',
       proxyTimeoutMs: Number(process.env.GATEWAY_PROXY_TIMEOUT_MS ?? 30_000),
       identityHeader: process.env.GATEWAY_IDENTITY_HEADER || 'buswatch-local-identity',
+      apimHttpsEnabled: process.env.GATEWAY_APIM_HTTPS !== 'false',
+      apimHttpsPort: Number(process.env.GATEWAY_APIM_HTTPS_PORT ?? 10_443),
       logLimit: Number(process.env.GATEWAY_LOG_LIMIT ?? 500),
     };
   }
 
-  // Los servicios leen config en cada petición; no hay clientes que recrear.
-  protected async onConfigReload(): Promise<void> {}
+  private readonly listeners = new Set<(next: GatewayConfig, previous?: GatewayConfig) => Promise<void> | void>();
 
-  protected async dispose(): Promise<void> {}
+  /** Called after each reload (previous undefined at startup): the APIM HTTPS listener follows its port. */
+  onChange(listener: (next: GatewayConfig, previous?: GatewayConfig) => Promise<void> | void): void {
+    this.listeners.add(listener);
+  }
+
+  // Los servicios leen config en cada petición; solo el listener HTTPS del APIM se recrea.
+  protected async onConfigReload(next: GatewayConfig, previous?: GatewayConfig): Promise<void> {
+    for (const listener of this.listeners) await listener(next, previous);
+  }
+
+  protected async dispose(): Promise<void> {
+    this.listeners.clear();
+  }
 }

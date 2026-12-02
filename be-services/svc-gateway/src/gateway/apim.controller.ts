@@ -27,7 +27,7 @@ function preview(buffer: Buffer, contentType?: string): string | undefined {
 
 /**
  * APIM local: /apim/{prefix}/{resto} -> {targetUrl}/{resto}. Aplica, en este orden, suscripción
- * (Ocp-Apim-Subscription-Key o ?subscription-key), JWT (firma local, exp, aud y scopes/roles) y
+ * (Ocp-Apim-Subscription-Key, o el header configurado en la API, o ?subscription-key), JWT (firma local, exp, aud y scopes/roles) y
  * transformación de headers; cada intercambio queda en el log de tráfico.
  */
 @Controller('apim')
@@ -83,10 +83,11 @@ export class ApimController {
     entry.apiName = api.name;
 
     // 1. Suscripción
-    const keyValue = req.get('ocp-apim-subscription-key') ?? url.searchParams.get('subscription-key') ?? undefined;
+    const keyHeader = api.subscriptionKeyHeader ?? 'ocp-apim-subscription-key';
+    const keyValue = req.get(keyHeader) ?? url.searchParams.get('subscription-key') ?? undefined;
     if (api.requireSubscription) {
       if (!keyValue) {
-        return finish(401, 'missing-key', 'Missing Ocp-Apim-Subscription-Key', {
+        return finish(401, 'missing-key', `Missing ${keyHeader}`, {
           statusCode: 401,
           message: 'Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.',
         });
@@ -126,7 +127,7 @@ export class ApimController {
     const forwarded: Record<string, string> = {};
     for (const [key, value] of Object.entries(requestHeaders)) {
       const name = key.toLowerCase();
-      if (HOP_BY_HOP.has(name) || name === 'ocp-apim-subscription-key' || api.removeHeaders.includes(name)) continue;
+      if (HOP_BY_HOP.has(name) || name === keyHeader || api.removeHeaders.includes(name)) continue;
       forwarded[name] = value;
     }
     forwarded['x-forwarded-for'] = [req.get('x-forwarded-for'), req.socket.remoteAddress].filter(Boolean).join(', ');

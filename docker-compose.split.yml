@@ -132,6 +132,8 @@ services:
       BUSWATCH_APP: svc-gateway
       PORT: "4005"
       BUSWATCH_HEALTH_PATH: gateway/config
+    ports:
+      - "10443:10443"
 
   buswatch-svc-vault:
     <<: *svc

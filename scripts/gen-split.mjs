@@ -44,6 +44,10 @@ const EXTRA = {
     // Key Vault over HTTPS (Entra auth).
     ports: ['10102:10102'],
   },
+  gateway: {
+    // APIM over HTTPS (local CA).
+    ports: ['10443:10443'],
+  },
   'container-apps': {
     // External ingress of each Container App.
     ports: ['18080-18099:18080-18099'],

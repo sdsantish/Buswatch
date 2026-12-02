@@ -103,6 +103,12 @@ export class UpsertApiDto {
   @IsBoolean()
   requireSubscription!: boolean;
 
+  /** Header with the subscription key (empty = Ocp-Apim-Subscription-Key). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^([A-Za-z0-9-]{1,64})?$/, { message: 'subscriptionKeyHeader may contain letters, digits and "-"' })
+  subscriptionKeyHeader?: string;
+
   @IsBoolean()
   requireJwt!: boolean;
 
@@ -134,6 +140,12 @@ export class CreateKeyDto {
   @MinLength(1)
   @MaxLength(80)
   name!: string;
+
+  /** Key value to use (empty = random). */
+  @IsOptional()
+  @IsString()
+  @Matches(/^([!-~]{8,256})?$/, { message: 'key must be 8-256 printable ASCII characters without spaces' })
+  key?: string;
 }
 
 export class UpdateKeyDto {
@@ -213,8 +225,8 @@ class ImportKeyDto extends CreateKeyDto {
   id!: string;
 
   @IsString()
-  @Matches(/^[a-f0-9]{32}$/)
-  key!: string;
+  @Matches(/^[!-~]{8,256}$/)
+  declare key: string;
 
   @IsBoolean()
   active!: boolean;
