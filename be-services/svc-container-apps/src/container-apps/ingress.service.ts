@@ -29,6 +29,28 @@ export function apiKeyBaggage(headers: IncomingMessage['headers']): { baggage?: 
   return { baggage: current ? `${current},${API_KEY_BAGGAGE}` : API_KEY_BAGGAGE };
 }
 
+/** Only WebSocket upgrades are tunnelled; any other offer (h2c from java.net.http, TLS…) is served as HTTP/1.1. */
+export function isWebSocketUpgrade(headers: IncomingMessage['headers']): boolean {
+  return String(headers.upgrade ?? '')
+    .toLowerCase()
+    .split(',')
+    .some((token) => token.trim() === 'websocket');
+}
+
+/**
+ * Headers of a request forwarded as plain HTTP/1.1: drops an upgrade offer the replica must not act on
+ * (Upgrade, HTTP2-Settings and those tokens in Connection), keeping everything else.
+ */
+export function withoutUpgradeOffer(headers: IncomingMessage['headers']): IncomingMessage['headers'] {
+  if (!headers.upgrade && !headers['http2-settings']) return headers;
+  const { upgrade: _upgrade, 'http2-settings': _settings, connection, ...rest } = headers;
+  const tokens = String(connection ?? '')
+    .split(',')
+    .map((token) => token.trim())
+    .filter((token) => token && !/^(upgrade|http2-settings)$/i.test(token));
+  return tokens.length ? { ...rest, connection: tokens.join(', ') } : rest;
+}
+
 export interface IngressInfo {
   port: number;
   listening: boolean;
@@ -69,7 +91,9 @@ export class IngressService implements OnModuleDestroy {
     this.close(app);
     const listener: Listener = { port, targets, next: 0, requests: 0, errors: 0 };
     this.listeners.set(app, listener);
-    const server = createServer((req, res) => this.forward(app, listener, req, res));
+    // A POST offering h2c (java.net.http's default over http://) must reach the replica with its body.
+    const options = { shouldUpgradeCallback: (req: IncomingMessage) => isWebSocketUpgrade(req.headers) } as Parameters<typeof createServer>[0];
+    const server = createServer(options, (req, res) => this.forward(app, listener, req, res));
     server.on('upgrade', (req: IncomingMessage, socket: Socket, head: Buffer) => this.upgrade(listener, req, socket, head));
     await new Promise<void>((resolve) => {
       server.once('error', (error: NodeJS.ErrnoException) => {
@@ -129,7 +153,7 @@ export class IngressService implements OnModuleDestroy {
       return;
     }
     const outgoing = httpRequest(
-      { host: target.host, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-proto': 'http', traceparent: trace.traceparent, ...apiKeyBaggage(req.headers) } },
+      { host: target.host, port: target.port, method: req.method, path: req.url, headers: { ...withoutUpgradeOffer(req.headers), 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-proto': 'http', traceparent: trace.traceparent, ...apiKeyBaggage(req.headers) } },
       (response) => {
         res.writeHead(response.statusCode ?? 502, response.statusMessage, response.headers);
         response.pipe(res);
@@ -150,9 +174,19 @@ export class IngressService implements OnModuleDestroy {
     listener.requests += 1;
     const target = this.pick(listener);
     if (!target) return void socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+    // Node versions without shouldUpgradeCallback land here for any Upgrade header: a non-WebSocket offer is
+    // tunnelled as a plain HTTP/1.1 request (offer removed, one request per connection).
+    const websocket = isWebSocketUpgrade(req.headers);
+    // Keep what the client sends while the upstream connects (the body of a POST may already be arriving).
+    socket.pause();
     const upstream = connect(target.port, target.host, () => {
       const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
-      for (let index = 0; index < req.rawHeaders.length; index += 2) lines.push(`${req.rawHeaders[index]}: ${req.rawHeaders[index + 1]}`);
+      for (let index = 0; index < req.rawHeaders.length; index += 2) {
+        const name = req.rawHeaders[index];
+        if (!websocket && /^(upgrade|http2-settings|connection)$/i.test(name)) continue;
+        lines.push(`${name}: ${req.rawHeaders[index + 1]}`);
+      }
+      if (!websocket) lines.push('Connection: close');
       upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
       if (head.length) upstream.write(head);
       upstream.pipe(socket).pipe(upstream);
