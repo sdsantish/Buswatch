@@ -1,6 +1,6 @@
 import { Boxes, Cpu, Layers, MemoryStick, Settings2 } from 'lucide-react'
 import { formatBytes } from '@buswatch/shared-sdk'
-import { Pill, StatusDot, cx } from '@buswatch/shared-sdk/ui'
+import { Pill, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { STANDALONE, isRunning, type Container, type Daemon, type StateFilter, type Stats } from '../api'
 
 export function StacksPanel({
@@ -55,7 +55,7 @@ export function StacksPanel({
   }
 
   return (
-    <aside className="flex w-[252px] shrink-0 flex-col border-r border-line bg-surface">
+    <SidePanel id="infra.StacksPanel" side="left" defaultWidth={252} className="flex flex-col border-r border-line bg-surface">
       <div className="space-y-2 border-b border-line p-3">
         <div className="flex items-center justify-between">
           <span
@@ -105,6 +105,6 @@ export function StacksPanel({
         {item(null, 'All stacks', containers)}
         {ordered.map(([key, list]) => item(key, key === STANDALONE ? 'Standalone' : key, list))}
       </div>
-    </aside>
+    </SidePanel>
   )
 }

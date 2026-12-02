@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, Copy, Database, PencilLine, RotateCcw, Send, T
 import { getBus, toast } from '@buswatch/shared-sdk'
 import { bodyAsText, findBlobReferences, serviceBusClient, type Message, type PropertyValue, type SubQueue, type Target } from '../services/serviceBusClient'
 import { copyText, formatDateTime, uuid } from '@buswatch/shared-sdk'
-import { ConfirmDialog, defineMonacoTheme, monacoBaseOptions, Pill } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, defineMonacoTheme, monacoBaseOptions, Pill, SidePanel } from '@buswatch/shared-sdk/ui'
 
 /** Propiedades que añade el broker al mandar a DLQ; no se reenvían. */
 const BROKER_PROPERTIES = new Set(['DeadLetterReason', 'DeadLetterErrorDescription'])
@@ -91,7 +91,7 @@ export function MessageDetail({
   const blobRefs = findBlobReferences(message)
 
   return (
-    <aside className="flex w-[420px] shrink-0 animate-slide-in flex-col border-l border-line bg-surface">
+    <SidePanel id="service-bus.MessageDetail" side="right" defaultWidth={420} className="flex animate-slide-in flex-col border-l border-line bg-surface">
       <header className="flex h-12 items-center gap-2 border-b border-line px-3">
         <button className="icon-btn" onClick={onClose} title="Back to composer (Esc)" aria-label="Back to composer">
           <ArrowLeft size={14} />
@@ -263,7 +263,7 @@ export function MessageDetail({
           </p>
         )}
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

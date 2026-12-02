@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Copy, Fingerprint, KeyRound, Pencil, Plus, Power, RotateCcw, Settings2, Shield, Trash2, Waypoints, X } from 'lucide-react'
 import { copyText, toast } from '@buswatch/shared-sdk'
-import { ConfirmDialog, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { gatewayApi, splitList, type ApiInput, type ApiRoute, type GatewayView } from '../api'
 import { IdentityRow, RoleAssignments } from './Identities'
 
@@ -88,7 +88,7 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
     )
 
   return (
-    <aside className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface">
+    <SidePanel id="gateway.ResourcesPanel" side="left" defaultWidth={300} className="flex flex-col overflow-y-auto border-r border-line bg-surface">
       <section className="space-y-1.5 border-b border-line p-3">
         <div className="flex items-center justify-between">
           <span className="label">Local tenant</span>
@@ -246,7 +246,7 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
             ? `Remove ${pending.name}? Requests that rely on it get 403 within two seconds.`
             : `Delete ${pending?.name}? Callers that depend on it start failing right away.`}
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Flag, KeyRound, Plus, Settings2, Tag, Trash2, X } from 'lucide-react'
 import { toast } from '@buswatch/shared-sdk'
-import { ConfirmDialog, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { DEFAULT_LABEL, LABEL_PATTERN, vaultApi, type VaultView } from '../api'
 
 export type StateFilter = 'all' | 'enabled' | 'disabled'
@@ -66,7 +66,7 @@ export function LabelsPanel({
   }
 
   return (
-    <aside className="flex w-[248px] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface">
+    <SidePanel id="vault.LabelsPanel" side="left" defaultWidth={248} className="flex flex-col overflow-y-auto border-r border-line bg-surface">
       <section className="border-b border-line p-3">
         <div className="mb-1.5 flex items-center justify-between">
           <span className="flex items-center gap-2">
@@ -151,6 +151,6 @@ export function LabelsPanel({
       <ConfirmDialog open={toDelete !== null} title="Delete label" confirmLabel="Delete" busy={busy} onCancel={() => setToDelete(null)} onConfirm={() => void remove()}>
         Delete the empty label <span className="font-mono text-fg">{toDelete}</span>?
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }

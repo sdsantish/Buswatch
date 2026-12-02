@@ -1,6 +1,6 @@
 import { Copy, Radio, Settings2 } from 'lucide-react'
 import { copyText, formatRelative, useNow } from '@buswatch/shared-sdk'
-import { Pill, StatusDot, cx } from '@buswatch/shared-sdk/ui'
+import { Pill, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { KINDS, SEVERITIES, type Receiver, type TelemetryKind } from '../api'
 
 function Check({ checked, onChange, children, count, danger }: { checked: boolean; onChange: () => void; children: React.ReactNode; count: number; danger?: boolean }) {
@@ -50,7 +50,7 @@ export function FiltersPanel({
   const kinds = KINDS.filter((meta) => ['trace', 'exception', 'dependency', 'request', 'event'].includes(meta.kind) || (kindCounts[meta.kind] ?? 0) > 0)
 
   return (
-    <aside className="flex w-[264px] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface">
+    <SidePanel id="telemetry.FiltersPanel" side="left" defaultWidth={264} className="flex flex-col overflow-y-auto border-r border-line bg-surface">
       <section className="space-y-2 border-b border-line p-3">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2">
@@ -134,6 +134,6 @@ export function FiltersPanel({
         ))}
         <p className="mt-1 px-2 text-[10px] text-faint">Applies to traces and exceptions; other types carry no severity.</p>
       </section>
-    </aside>
+    </SidePanel>
   )
 }

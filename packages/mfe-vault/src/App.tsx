@@ -11,7 +11,7 @@ import {
   writeStored,
   type BuswatchRemoteProps,
 } from '@buswatch/shared-sdk'
-import { ErrorBanner, SettingsDialog } from '@buswatch/shared-sdk/ui'
+import { ErrorBanner, SettingsDialog, SidePanel } from '@buswatch/shared-sdk/ui'
 import { DEFAULT_LABEL, STATE_KEY, effectiveItems, vaultApi, type VaultItem, type VaultView } from './api'
 import { ItemsTable, type ItemsTab } from './components/ItemsTable'
 import { LabelsPanel, type StateFilter } from './components/LabelsPanel'
@@ -111,7 +111,7 @@ export default function App(props: BuswatchRemoteProps) {
         onNew={() => go({ item: null })}
         onChange={applyView}
       />
-      <aside className="flex w-[380px] shrink-0 flex-col overflow-y-auto bg-surface">
+      <SidePanel id="vault.main" side="right" defaultWidth={380} className="flex flex-col overflow-y-auto bg-surface">
         {error && (
           <div className="p-3">
             <ErrorBanner>{error}</ErrorBanner>
@@ -135,7 +135,7 @@ export default function App(props: BuswatchRemoteProps) {
           }}
         />
         <QuickExport label={label} revision={revision} />
-      </aside>
+      </SidePanel>
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

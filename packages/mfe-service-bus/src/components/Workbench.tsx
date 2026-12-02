@@ -5,7 +5,7 @@ import { toast } from '@buswatch/shared-sdk'
 import { serviceBusClient, type Entity, type OutgoingMessage, type PropertyValue, type Target } from '../services/serviceBusClient'
 import { copyText, uuid, validateJson } from '@buswatch/shared-sdk'
 import { useStoredState } from '@buswatch/shared-sdk'
-import { ConfirmDialog, cx, defineMonacoTheme, monacoBaseOptions, Pill } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, cx, defineMonacoTheme, monacoBaseOptions, Pill, SidePanel } from '@buswatch/shared-sdk/ui'
 
 export type PropType = 'string' | 'number' | 'boolean'
 
@@ -179,7 +179,7 @@ export function Workbench({
   const deliveredTo = target.entityType === 'topic' ? entity?.subscriptions.length ?? 0 : 1
 
   return (
-    <aside className="flex w-[420px] shrink-0 flex-col border-l border-line bg-surface">
+    <SidePanel id="service-bus.Workbench" side="right" defaultWidth={420} className="flex flex-col border-l border-line bg-surface">
       <header className="flex h-12 items-center justify-between border-b border-line px-4">
         <div className="min-w-0">
           <div className="label">Composer</div>
@@ -397,7 +397,7 @@ export function Workbench({
           “{presets.find((preset) => preset.id === presetId)?.name}” will be removed from this browser’s saved payloads.
         </p>
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

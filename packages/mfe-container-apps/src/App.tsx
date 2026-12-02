@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes, Rocket, ScrollText, SlidersHorizontal } from 'lucide-react'
 import { getBus, hotConfigApi, readStored, toast, useBreadcrumb, useRealtimeEvent, useRemoteParams, useRoom, writeStored, type BuswatchRemoteProps } from '@buswatch/shared-sdk'
-import { EmptyState, ErrorBanner, SettingsDialog, cx } from '@buswatch/shared-sdk/ui'
+import { EmptyState, ErrorBanner, SettingsDialog, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import './index.css'
 import { STATE_KEY, acaApi, type Revision, type RevisionTemplate, type WorkspaceState } from './api'
 import { AppsExplorer } from './components/AppsExplorer'
@@ -159,7 +159,7 @@ function ContainerAppsModule(props: BuswatchRemoteProps) {
       )}
 
       {(selected || creating) && (
-        <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-surface">
+        <SidePanel id="container-apps.main" side="right" defaultWidth={400} className="flex flex-col border-l border-line bg-surface">
           <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2" role="tablist">
             <button role="tab" aria-selected={panel === 'deploy'} className={cx('btn btn-ghost h-7 flex-1 justify-center', panel === 'deploy' && 'bg-raised text-fg')} onClick={() => go({ panel: 'deploy' }, true)}>
               {creating ? <Rocket size={12} /> : <SlidersHorizontal size={12} />} {creating ? 'Deploy' : 'Configuration & deploy'}
@@ -194,7 +194,7 @@ function ContainerAppsModule(props: BuswatchRemoteProps) {
           ) : (
             <p className="p-3 text-[11px] text-faint">Loading…</p>
           )}
-        </aside>
+        </SidePanel>
       )}
 
       <SettingsDialog

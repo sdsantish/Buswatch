@@ -4,6 +4,7 @@ import { getBus } from '../bus'
 import type { ToastPayload } from '../types'
 
 export { SettingsDialog, SpinUpButton, type SettingsField } from './backend'
+export { SidePanel, type SidePanelProps } from './resizable'
 export { ConfirmDialog, EmptyState, ErrorBanner, Pill, StatusDot, cx, defineMonacoTheme, monacoBaseOptions } from './primitives'
 
 /** Resalta la coincidencia de un filtro dentro de un nombre técnico. */

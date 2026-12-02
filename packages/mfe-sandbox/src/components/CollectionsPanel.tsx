@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Copy, Folder, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import { copyText, toast } from '@buswatch/shared-sdk'
-import { ConfirmDialog, Highlight, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, Highlight, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { newScenario, sandboxApi, statusTone, type Integration, type SandboxState } from '../api'
 
 export type Selection = { kind: 'endpoint' | 'webhook'; id: string } | null
@@ -60,7 +60,7 @@ export function CollectionsPanel({
   }
 
   return (
-    <aside className="flex w-[300px] shrink-0 flex-col border-r border-line bg-surface">
+    <SidePanel id="sandbox.CollectionsPanel" side="left" defaultWidth={300} className="flex flex-col border-r border-line bg-surface">
       <div className="space-y-2 p-3">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2">
@@ -176,7 +176,7 @@ export function CollectionsPanel({
       >
         Delete <span className="text-fg">{toDelete?.name}</span> with its {state?.endpoints.filter((item) => item.integrationId === toDelete?.id).length ?? 0} endpoint(s) and {state?.webhooks.filter((item) => item.integrationId === toDelete?.id).length ?? 0} webhook(s)? Calls to /mock/{toDelete?.namespace}/… start returning 404.
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

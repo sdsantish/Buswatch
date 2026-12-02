@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Boxes, Network, Plus, RefreshCw, Rocket, Search, Settings2, Trash2, X } from 'lucide-react'
 import { toast } from '@buswatch/shared-sdk'
-import { ConfirmDialog, ErrorBanner, Highlight, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, ErrorBanner, Highlight, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { APP_NAME, STATUS_LABEL, acaApi, shortRevision, type AppStatus, type AppSummary, type Environment } from '../api'
 
 const DOT: Record<AppStatus, string> = {
@@ -86,7 +86,7 @@ export function AppsExplorer({
   const current = environments.find((item) => item.name === environment)
 
   return (
-    <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface">
+    <SidePanel id="container-apps.AppsExplorer" side="left" defaultWidth={280} className="flex flex-col border-r border-line bg-surface">
       <div className="space-y-2 border-b border-line p-3">
         <div className="flex items-center justify-between">
           <span className="label">Environment</span>
@@ -183,6 +183,6 @@ export function AppsExplorer({
       <ConfirmDialog open={toDelete !== null} title="Delete environment" confirmLabel="Delete" busy={busy} onCancel={() => setToDelete(null)} onConfirm={() => void deleteEnvironment()}>
         Delete {toDelete} and its Docker network? Environments with apps can't be deleted.
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }

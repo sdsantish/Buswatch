@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Eye, EyeOff, RefreshCw, ScrollText, Search, Terminal, X } from 'lucide-react'
 import { copyText, formatDateTime } from '@buswatch/shared-sdk'
-import { EmptyState, ErrorBanner, Highlight, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { EmptyState, ErrorBanner, Highlight, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { SENSITIVE, infraApi, type Inspect } from '../api'
 
 type Tab = 'logs' | 'env'
@@ -12,15 +12,15 @@ const WARN = /\b(WARN|WARNING)\b/i
 export function Workbench({ name, tab, onTab }: { name: string | null; tab: Tab; onTab: (tab: Tab) => void }) {
   if (!name) {
     return (
-      <aside className="flex w-[460px] shrink-0 flex-col bg-surface">
+      <SidePanel id="infra.Workbench" side="right" defaultWidth={460} className="flex flex-col bg-surface">
         <EmptyState icon={<Terminal size={18} />} title="Select a container">
           Its logs, environment, networks and mounts appear here.
         </EmptyState>
-      </aside>
+      </SidePanel>
     )
   }
   return (
-    <aside className="flex w-[460px] shrink-0 flex-col bg-surface">
+    <SidePanel id="infra.Workbench" side="right" defaultWidth={460} className="flex flex-col bg-surface">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg">{name}</span>
         <div className="flex rounded border border-line p-0.5" role="tablist">
@@ -37,7 +37,7 @@ export function Workbench({ name, tab, onTab }: { name: string | null; tab: Tab;
         </div>
       </div>
       {tab === 'logs' ? <Logs key={name} name={name} /> : <EnvNetwork key={name} name={name} />}
-    </aside>
+    </SidePanel>
   )
 }
 

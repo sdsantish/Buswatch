@@ -12,7 +12,7 @@ import {
   uuid,
   type BuswatchRemoteProps,
 } from '@buswatch/shared-sdk'
-import { ConfirmDialog, ErrorBanner, Pill, SettingsDialog, SpinUpButton, StatusDot, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, ErrorBanner, Pill, SettingsDialog, SpinUpButton, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import './index.css'
 import {
   bodyAsText,
@@ -254,7 +254,7 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
 
   return (
     <div className="flex h-full min-h-0 w-full">
-      <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface">
+      <SidePanel id="service-bus.main" side="left" defaultWidth={280} className="flex flex-col border-r border-line bg-surface">
         <div className="space-y-2 p-3">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2">
@@ -351,7 +351,7 @@ function ServiceBusModule(props: BuswatchRemoteProps) {
             />
           )}
         </footer>
-      </aside>
+      </SidePanel>
 
       {validSelection ? (
         <>

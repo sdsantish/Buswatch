@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Container, Plus, RefreshCw, Server, Settings2, Trash2, X } from 'lucide-react'
 import { toast } from '@buswatch/shared-sdk'
-import { ConfirmDialog, Pill, StatusDot, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, Pill, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { functionsApi, hostLabel, type FunctionHost, type HostStatus } from '../api'
 
 function statusDot(status?: HostStatus): 'up' | 'down' | 'pending' {
@@ -37,7 +37,7 @@ export function HostsPanel({
   const [toRemove, setToRemove] = useState<FunctionHost | null>(null)
 
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col border-r border-line bg-surface">
+    <SidePanel id="functions.HostsPanel" side="left" defaultWidth={260} className="flex flex-col border-r border-line bg-surface">
       <div className="flex items-center justify-between p-3">
         <span className="flex items-center gap-2">
           <span className="label">Hosts</span>
@@ -129,7 +129,7 @@ export function HostsPanel({
       >
         Remove <span className="font-mono text-fg">{toRemove?.name}</span> ({toRemove && hostLabel(toRemove)}) from this workspace?
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

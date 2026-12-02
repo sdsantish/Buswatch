@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Database, Eye, FolderPlus, Lock, Pencil, Plus, RefreshCw, Search, Settings2, Table2, Trash2, X } from 'lucide-react'
 import { formatBytes } from '@buswatch/shared-sdk'
-import { ErrorBanner, Highlight, Pill, StatusDot, cx } from '@buswatch/shared-sdk/ui'
+import { ErrorBanner, Highlight, Pill, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { ENGINE_SHORT, type Connection, type ConnectionStatus, type SchemaInfo } from '../api'
 
 export function ExplorerPanel({
@@ -58,7 +58,7 @@ export function ExplorerPanel({
   const writable = Boolean(connection && !connection.readOnly && status?.connected)
 
   return (
-    <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface">
+    <SidePanel id="postgres.ExplorerPanel" side="left" defaultWidth={280} className="flex flex-col border-r border-line bg-surface">
       <div className="space-y-2 border-b border-line p-3">
         <div className="flex items-center justify-between">
           <span className="label">Connection</span>
@@ -216,7 +216,7 @@ export function ExplorerPanel({
           </>
         )}
       </div>
-    </aside>
+    </SidePanel>
   )
 }
 

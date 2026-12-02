@@ -12,7 +12,7 @@ import {
   writeStored,
   type BuswatchRemoteProps,
 } from '@buswatch/shared-sdk'
-import { ErrorBanner, SettingsDialog, cx } from '@buswatch/shared-sdk/ui'
+import { ErrorBanner, SettingsDialog, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { STATE_KEY, gatewayApi, type GatewayView, type TokenEntry, type TrafficEntry } from './api'
 import { LogsPanel, type LogTab } from './components/LogsPanel'
 import { ResourcesPanel } from './components/ResourcesPanel'
@@ -146,7 +146,7 @@ export default function App(props: BuswatchRemoteProps) {
           else toast.info('That request was denied: no token to inspect', { description: entry.error })
         }}
       />
-      <aside className="flex w-[420px] shrink-0 flex-col overflow-y-auto bg-surface">
+      <SidePanel id="gateway.main" side="right" defaultWidth={420} className="flex flex-col overflow-y-auto bg-surface">
         <div className="flex gap-1 border-b border-line p-2" role="tablist">
           <button role="tab" aria-selected={workbench === 'token'} className={cx('btn btn-ghost h-7 flex-1 justify-center', workbench === 'token' && 'bg-raised text-fg')} onClick={() => setSelected(null)}>
             <Ticket size={12} /> Token workbench
@@ -161,7 +161,7 @@ export default function App(props: BuswatchRemoteProps) {
           </div>
         )}
         {selected ? <TrafficInspector key={selected.id} entry={selected} /> : <TokenWorkbench apps={view?.apps ?? []} token={token} onToken={setToken} />}
-      </aside>
+      </SidePanel>
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

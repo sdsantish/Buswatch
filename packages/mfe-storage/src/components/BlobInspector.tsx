@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import Editor, { type OnMount } from '@monaco-editor/react'
 import { Copy, Download, Link, Plus, RefreshCcw, Save, Search, Table2, Trash2, Type, X } from 'lucide-react'
 import { copyText, formatBytes, formatDateTime, toast, uuid } from '@buswatch/shared-sdk'
-import { ConfirmDialog, EmptyState, ErrorBanner, Pill, cx, defineMonacoTheme, monacoBaseOptions } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, EmptyState, ErrorBanner, Pill, cx, defineMonacoTheme, monacoBaseOptions, SidePanel } from '@buswatch/shared-sdk/ui'
 import { azuriteService, blobKind, METADATA_KEY, type BlobProperties } from '../services/azuriteService'
 import { KindIcon } from './HierarchyExplorer'
 
@@ -48,7 +48,7 @@ export function BlobInspector({
   }
 
   return (
-    <aside className="flex w-[440px] shrink-0 animate-slide-in flex-col border-l border-line bg-surface">
+    <SidePanel id="storage.BlobInspector" side="right" defaultWidth={440} className="flex animate-slide-in flex-col border-l border-line bg-surface">
       <header className="flex h-12 items-center gap-2 border-b border-line px-3">
         <KindIcon kind={kind} size={15} />
         <div className="min-w-0 flex-1">
@@ -130,7 +130,7 @@ export function BlobInspector({
           <span className="break-all font-mono text-fg">{container}/{name}</span> is permanently removed from Azurite.
         </p>
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

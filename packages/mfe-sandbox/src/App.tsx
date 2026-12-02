@@ -12,7 +12,7 @@ import {
   writeStored,
   type BuswatchRemoteProps,
 } from '@buswatch/shared-sdk'
-import { EmptyState, ErrorBanner, SettingsDialog } from '@buswatch/shared-sdk/ui'
+import { EmptyState, ErrorBanner, SettingsDialog, SidePanel } from '@buswatch/shared-sdk/ui'
 import { STATE_KEY, sandboxApi, type SandboxState, type TrafficEntry } from './api'
 import { CollectionsPanel, type Selection } from './components/CollectionsPanel'
 import { TrafficPanel, type Direction } from './components/TrafficPanel'
@@ -123,7 +123,7 @@ export default function App(props: BuswatchRemoteProps) {
         selectedId={entry?.id ?? null}
         onSelect={setEntry}
       />
-      <aside className="flex w-[420px] shrink-0 flex-col overflow-y-auto bg-surface">
+      <SidePanel id="sandbox.main" side="right" defaultWidth={420} className="flex flex-col overflow-y-auto bg-surface">
         <div className="flex items-center justify-between border-b border-line px-3 py-2">
           <span className="label">{entry ? 'Exchange' : endpoint ? 'Mock rules' : webhook ? 'Webhook' : 'Workbench'}</span>
           <button className="btn btn-ghost h-6 px-2 text-[11px]" onClick={() => setSettingsOpen(true)}>
@@ -146,7 +146,7 @@ export default function App(props: BuswatchRemoteProps) {
             Pick a mock endpoint to edit its scenarios, a webhook to send it, or a traffic row to inspect the exchange.
           </EmptyState>
         )}
-      </aside>
+      </SidePanel>
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

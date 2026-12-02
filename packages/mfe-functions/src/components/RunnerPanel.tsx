@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Copy, History, Play, Trash2 } from 'lucide-react'
 import { copyText, formatBytes, formatTimeMs, toast, validateJson, type TraceContext } from '@buswatch/shared-sdk'
-import { EmptyState, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { EmptyState, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { functionsApi, type FunctionHost, type FunctionSummary, type InvocationResult } from '../api'
 
 export interface HistoryEntry {
@@ -78,12 +78,12 @@ export function RunnerPanel({
 
   if (!host || !fn) {
     return (
-      <aside className="flex w-[420px] shrink-0 flex-col bg-surface">
+      <SidePanel id="functions.RunnerPanel" side="right" defaultWidth={420} className="flex flex-col bg-surface">
         <EmptyState icon={<Play size={18} />} title="Pick a function">
           Select a trigger card to invoke it and inspect the response.
         </EmptyState>
         <HistoryList history={history} shown={shown} onShow={setShown} onClear={onClearHistory} />
-      </aside>
+      </SidePanel>
     )
   }
 
@@ -134,7 +134,7 @@ export function RunnerPanel({
   const prettyBody = result ? (result.bodyKind === 'json' ? JSON.stringify(result.body, null, 2) : String(result.body ?? '')) : ''
 
   return (
-    <aside className="flex w-[420px] shrink-0 flex-col bg-surface">
+    <SidePanel id="functions.RunnerPanel" side="right" defaultWidth={420} className="flex flex-col bg-surface">
       <div className="space-y-2 border-b border-line p-3" onKeyDown={(event) => (event.ctrlKey || event.metaKey) && event.key === 'Enter' && void run()}>
         <div className="flex items-center justify-between">
           <span className="label">Run</span>
@@ -226,7 +226,7 @@ export function RunnerPanel({
       </div>
 
       <HistoryList history={history} shown={shown} onShow={(entry) => setShown(entry)} onClear={onClearHistory} />
-    </aside>
+    </SidePanel>
   )
 }
 

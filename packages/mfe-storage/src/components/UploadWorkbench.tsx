@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Editor from '@monaco-editor/react'
 import { Braces, CircleAlert, CloudUpload, FilePlus2, FolderInput } from 'lucide-react'
 import { formatBytes, toast, validateJson } from '@buswatch/shared-sdk'
-import { cx, defineMonacoTheme, monacoBaseOptions, Pill } from '@buswatch/shared-sdk/ui'
+import { cx, defineMonacoTheme, monacoBaseOptions, Pill, SidePanel } from '@buswatch/shared-sdk/ui'
 import { azuriteService } from '../services/azuriteService'
 import type { UploadJob } from '../hooks/useUploader'
 
@@ -58,7 +58,7 @@ export function UploadWorkbench({
   const pending = jobs.filter((job) => job.container === container && job.status === 'uploading')
 
   return (
-    <aside className="flex w-[440px] shrink-0 flex-col border-l border-line bg-surface">
+    <SidePanel id="storage.UploadWorkbench" side="right" defaultWidth={440} className="flex flex-col border-l border-line bg-surface">
       <header className="flex h-12 items-center justify-between border-b border-line px-4">
         <div className="min-w-0">
           <div className="label">Upload</div>
@@ -147,6 +147,6 @@ export function UploadWorkbench({
           </button>
         </section>
       </div>
-    </aside>
+    </SidePanel>
   )
 }

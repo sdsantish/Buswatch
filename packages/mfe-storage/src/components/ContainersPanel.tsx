@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, Globe, Link, Plus, RefreshCw, Search, Settings2, ShieldCheck, Trash2, X } from 'lucide-react'
 import { copyText, toast } from '@buswatch/shared-sdk'
-import { ConfirmDialog, ErrorBanner, Highlight, Pill, SpinUpButton, StatusDot, cx } from '@buswatch/shared-sdk/ui'
+import { ConfirmDialog, ErrorBanner, Highlight, Pill, SpinUpButton, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { azuriteService, containerNameError, type ContainerSummary, type Health } from '../services/azuriteService'
 
 export function ContainersPanel({
@@ -64,7 +64,7 @@ export function ContainersPanel({
   })
 
   return (
-    <aside className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface">
+    <SidePanel id="storage.ContainersPanel" side="left" defaultWidth={280} className="flex flex-col border-r border-line bg-surface">
       <div className="space-y-2 p-3">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2">
@@ -228,7 +228,7 @@ export function ContainersPanel({
           The container and its <strong className="text-fg">{toDelete?.blobCount}{toDelete?.blobCountCapped ? '+' : ''} blobs</strong> are permanently deleted from Azurite.
         </p>
       </ConfirmDialog>
-    </aside>
+    </SidePanel>
   )
 }
 

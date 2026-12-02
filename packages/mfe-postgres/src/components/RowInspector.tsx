@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Copy, KeyRound, MousePointerClick, Pencil, Save, Trash2, X } from 'lucide-react'
 import { copyText } from '@buswatch/shared-sdk'
-import { EmptyState, ErrorBanner, cx } from '@buswatch/shared-sdk/ui'
+import { EmptyState, ErrorBanner, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { JSON_TYPES, editable, type ColumnInfo, type FieldInfo, type RowValues } from '../api'
 import { Cell } from './ResultGrid'
 
@@ -124,7 +124,7 @@ export function RowInspector({
 
   if (mode !== 'view' && columns) {
     return (
-      <aside className="flex w-[380px] shrink-0 flex-col bg-surface">
+      <SidePanel id="postgres.RowInspector" side="right" defaultWidth={380} className="flex flex-col bg-surface">
         <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
           <span className="label">{mode === 'new' ? 'New row' : `Edit row ${index !== null ? index + 1 : ''}`}</span>
           <button className="icon-btn h-6 w-6" onClick={() => onMode('view')} aria-label="Cancel">
@@ -163,22 +163,22 @@ export function RowInspector({
             </button>
           </div>
         </div>
-      </aside>
+      </SidePanel>
     )
   }
 
   if (!row || index === null) {
     return (
-      <aside className="flex w-[380px] shrink-0 flex-col bg-surface">
+      <SidePanel id="postgres.RowInspector" side="right" defaultWidth={380} className="flex flex-col bg-surface">
         <EmptyState icon={<MousePointerClick size={18} />} title="Select a row">
           Every column of the row appears here, with JSON formatted.{writable && columns ? ' Edit or delete it from here, or add one with + Row.' : ''}
         </EmptyState>
-      </aside>
+      </SidePanel>
     )
   }
 
   return (
-    <aside className="flex w-[380px] shrink-0 flex-col overflow-y-auto bg-surface">
+    <SidePanel id="postgres.RowInspector" side="right" defaultWidth={380} className="flex flex-col overflow-y-auto bg-surface">
       <div className="flex items-center gap-1 border-b border-line px-3 py-2">
         <span className="label mr-auto">Row {index + 1}</span>
         {columns && writable && (
@@ -224,6 +224,6 @@ export function RowInspector({
           )
         })}
       </div>
-    </aside>
+    </SidePanel>
   )
 }

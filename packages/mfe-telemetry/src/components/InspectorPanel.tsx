@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Copy, GitBranch, MousePointerClick } from 'lucide-react'
 import { copyText, formatDateTime } from '@buswatch/shared-sdk'
-import { EmptyState, Pill, cx } from '@buswatch/shared-sdk/ui'
+import { EmptyState, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { KIND_META, SEVERITIES, formatDuration, isFailure, roleOf, type TelemetryItem } from '../api'
 
 function Row({ label, children, mono = true }: { label: string; children: ReactNode; mono?: boolean }) {
@@ -47,11 +47,11 @@ export function InspectorPanel({ item, onCorrelate }: { item: TelemetryItem | nu
 
   if (!item) {
     return (
-      <aside className="flex w-[400px] shrink-0 flex-col bg-surface">
+      <SidePanel id="telemetry.InspectorPanel" side="right" defaultWidth={400} className="flex flex-col bg-surface">
         <EmptyState icon={<MousePointerClick size={18} />} title="Select an item">
           Its stack trace, dependency details, custom dimensions and raw envelope appear here.
         </EmptyState>
-      </aside>
+      </SidePanel>
     )
   }
 
@@ -59,7 +59,7 @@ export function InspectorPanel({ item, onCorrelate }: { item: TelemetryItem | nu
   const failed = isFailure(item)
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col overflow-y-auto bg-surface">
+    <SidePanel id="telemetry.InspectorPanel" side="right" defaultWidth={400} className="flex flex-col overflow-y-auto bg-surface">
       <header className="space-y-1.5 border-b border-line px-3 py-2.5">
         <div className="flex items-center gap-2">
           <span className={cx('rounded border px-1 font-mono text-[9px] leading-4', meta.className)}>{meta.badge}</span>
@@ -160,6 +160,6 @@ export function InspectorPanel({ item, onCorrelate }: { item: TelemetryItem | nu
         </div>
         {rawOpen && <pre className="mt-2 overflow-auto rounded border border-line bg-base p-2 font-mono text-[10px] leading-4 text-muted">{JSON.stringify(item.raw, null, 2)}</pre>}
       </section>
-    </aside>
+    </SidePanel>
   )
 }
