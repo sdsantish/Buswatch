@@ -109,9 +109,9 @@ The backend (`:4000`) also exposes the emulated Azure surfaces, so local microse
 |---|---|
 | Application Insights | `APPLICATIONINSIGHTS_CONNECTION_STRING=InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=http://localhost:4000/ai/;LiveEndpoint=http://localhost:4000/live/` |
 | Entra ID token / JWKS | `http://localhost:4000/entra/buswatch-local/oauth2/v2.0/token`, discovery at `…/v2.0/.well-known/openid-configuration` |
-| APIM | `http://localhost:4000/apim/{prefix}/…` |
+| APIM | `http://localhost:4000/apim/{prefix}/…`, or `https://localhost:10443/apim/{prefix}/…` (local CA) |
 | External API mock | `http://localhost:4000/mock/{namespace}/…` |
-| Key Vault / App Configuration | `GET /kv/secrets/{name}?label=…`, `GET /appconfig/kv/{key}?label=…` |
+| Key Vault / App Configuration | `GET /kv/secrets/{name}?label=…`, `GET /appconfig/kv/{key}?label=…`; Key Vault SDK with managed identity: `https://vault.localtest.me:10102/` |
 | Service Bus / Azurite / PostgreSQL | the emulators themselves: `localhost:5672`, `localhost:10000`, `localhost:5432` |
 
 From a container, use `host.docker.internal:4000` (or `buswatch-backend:4000` inside `buswatch-net`). Then set the issuer or public base URL in that module's Settings.
@@ -132,6 +132,8 @@ The proxy checks the token (local tenant, audience `https://storage.azure.com`) 
 Why HTTPS: the Azure SDKs refuse to send bearer tokens over plain HTTP.
 
 The Buswatch UI and `UseDevelopmentStorage=true` still reach Azurite directly with the account key; only the proxy enforces roles.
+
+Key Vault works the same way: point `SecretClient` at `https://vault.localtest.me:10102/` and give the identity *Key Vault Secrets User* on the secret (or `*`). To reuse a clientId from Azure, set it when creating the identity.
 
 Service Bus roles are not enforced. Apps talk AMQP straight to the emulator, which only accepts SAS, so enforcing roles there would need an AMQP proxy.
 

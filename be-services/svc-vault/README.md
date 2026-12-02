@@ -23,4 +23,14 @@ Exports include only enabled secrets.
 | `GET /appconfig/kv/{key}?label=` | App Configuration KeyValue. `.appconfig.featureflag/{name}` returns the flag JSON with content type `application/vnd.microsoft.appconfig.ff+json`. |
 | `GET /appconfig/kv?key=prefix*&label=` | `{ items: [...] }` |
 
+### Key Vault over HTTPS (real protocol)
+
+`https://vault.localtest.me:10102/` (hot config `keyVaultHttpsEnabled`, `keyVaultHttpsPort`, `identityUrl`) serves `GET /secrets/{name}[/{version}]` and `GET /secrets` like Azure Key Vault, so `SecretClient` with `ManagedIdentityCredential` works unchanged:
+
+1. without a token it answers 401 with the Entra challenge (`authorization` = the local tenant, `resource` = `https://localtest.me`);
+2. the SDK gets a token from `/msi/token` and retries;
+3. the token's `appid` needs *Key Vault Secrets User* (or *Officer*) on the secret or on `*` (Identity & Gateway → role assignments), otherwise 403.
+
+The vault URL must be a subdomain: the SDKs only accept a challenge resource that is a parent domain of the vault host. `localtest.me` resolves to 127.0.0.1 through public DNS and the local certificate covers `*.localtest.me`. It reads the `default` label.
+
 When `inheritDefaultLabel` is on (hot config), a label inherits every `default` key it does not redefine, like an App Configuration label override.
