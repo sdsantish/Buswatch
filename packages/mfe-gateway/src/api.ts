@@ -17,6 +17,8 @@ export interface ApiRoute {
   prefix: string
   targetUrl: string
   requireSubscription: boolean
+  /** Header with the subscription key; undefined = Ocp-Apim-Subscription-Key. */
+  subscriptionKeyHeader?: string
   requireJwt: boolean
   requiredAudience?: string
   requiredScopes: string[]
@@ -78,6 +80,7 @@ export interface GatewayView {
   kid: string
   identityHeader: string
   roleDefinitions: Record<string, RoleDefinition>
+  apimHttps: { enabled: boolean; listening: boolean; error?: string; url: string }
 }
 
 export type PolicyOutcome = 'ok' | 'no-route' | 'missing-key' | 'invalid-key' | 'missing-jwt' | 'invalid-jwt' | 'forbidden' | 'backend-error'
@@ -152,7 +155,7 @@ export const gatewayApi = {
   createApi: (input: ApiInput) => apiFetch<GatewayView>(`${BASE}/apis`, json('POST', input)),
   updateApi: (id: string, input: ApiInput) => apiFetch<GatewayView>(`${BASE}/apis/${id}`, json('PUT', input)),
   deleteApi: (id: string) => apiFetch<GatewayView>(`${BASE}/apis/${id}`, json('DELETE')),
-  createKey: (name: string) => apiFetch<GatewayView>(`${BASE}/keys`, json('POST', { name })),
+  createKey: (name: string, key?: string) => apiFetch<GatewayView>(`${BASE}/keys`, json('POST', { name, ...(key ? { key } : {}) })),
   setKeyActive: (id: string, active: boolean) => apiFetch<GatewayView>(`${BASE}/keys/${id}`, json('PATCH', { active })),
   deleteKey: (id: string) => apiFetch<GatewayView>(`${BASE}/keys/${id}`, json('DELETE')),
   createIdentity: (name: string, clientId?: string) => apiFetch<GatewayView>(`${BASE}/identities`, json('POST', { name, ...(clientId ? { clientId } : {}) })),

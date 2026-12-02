@@ -186,8 +186,13 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
             <button className="mt-0.5 block w-full truncate text-left font-mono text-[10px] text-muted hover:text-fg" onClick={() => void copyText(`${view.endpoints.apim}/${api.prefix}`, 'Gateway URL copied')} title={`${view.endpoints.apim}/${api.prefix} → ${api.targetUrl}`}>
               /apim/{api.prefix}/* → {api.targetUrl}
             </button>
+            {view.apimHttps?.listening && (
+              <button className="block w-full truncate text-left font-mono text-[10px] text-faint hover:text-fg" onClick={() => void copyText(`${view.apimHttps.url}${api.prefix}`, 'HTTPS gateway URL copied')} title="Same API over HTTPS (Buswatch local CA)">
+                {view.apimHttps.url}{api.prefix}
+              </button>
+            )}
             <div className="mt-1 flex flex-wrap gap-1">
-              {api.requireSubscription && <Pill tone="warn">sub key</Pill>}
+              {api.requireSubscription && <Pill tone="warn">sub key{api.subscriptionKeyHeader ? ` · ${api.subscriptionKeyHeader}` : ''}</Pill>}
               {api.requireJwt && <Pill tone="act">JWT{api.requiredAudience ? ` · ${api.requiredAudience}` : ''}</Pill>}
               {api.requiredScopes.map((scope) => <Pill key={scope}>{scope}</Pill>)}
               {!api.requireSubscription && !api.requireJwt && <Pill quiet>open</Pill>}
@@ -198,7 +203,7 @@ export function ResourcesPanel({ view, onChange, onOpenSettings }: { view?: Gate
 
       <section className="p-3">
         <Header icon={<KeyRound size={12} className="text-faint" />} title="Subscription keys" count={view?.keys.length ?? 0} onAdd={() => setForm('key')} addLabel="New subscription key" />
-        {form === 'key' && <KeyForm busy={busy} onCancel={() => setForm(null)} onSubmit={async (name) => (await run(() => gatewayApi.createKey(name), `Key for ${name} created`)) && setForm(null)} />}
+        {form === 'key' && <KeyForm busy={busy} onCancel={() => setForm(null)} onSubmit={async (name, key) => (await run(() => gatewayApi.createKey(name, key), `Key for ${name} created`)) && setForm(null)} />}
         {view?.keys.length === 0 && form !== 'key' && <p className="text-[11px] text-faint">No keys. APIs that require a subscription reject every call until you create one.</p>}
         {view?.keys.map((key) => (
           <div key={key.id} className={cx('group mb-1 flex items-center gap-1.5 rounded px-2 py-1.5 hover:bg-raised', !key.active && 'opacity-60')}>
@@ -301,11 +306,15 @@ function IdentityForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (
   )
 }
 
-function KeyForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (name: string) => void; onCancel: () => void }) {
+function KeyForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (name: string, key?: string) => void; onCancel: () => void }) {
   const [name, setName] = useState('')
+  const [key, setKey] = useState('')
+  const keyError = key && !/^[!-~]{8,256}$/.test(key) ? 'Key: 8-256 printable characters, no spaces' : null
   return (
-    <FormShell title="New subscription key" busy={busy} disabled={!name.trim()} submitLabel="Create" onCancel={onCancel} onSubmit={() => onSubmit(name.trim())}>
+    <FormShell title="New subscription key" busy={busy} disabled={!name.trim() || Boolean(keyError)} submitLabel="Create" onCancel={onCancel} onSubmit={() => onSubmit(name.trim(), key || undefined)}>
       <input className="input" placeholder="Subscription name (consumer)" value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+      <input className="input font-mono" placeholder="Key value (optional, random if empty)" value={key} onChange={(event) => setKey(event.target.value)} spellCheck={false} />
+      {keyError && <p className="text-[11px] text-[#FCA5A5]">{keyError}</p>}
     </FormShell>
   )
 }
@@ -315,6 +324,7 @@ function ApiForm({ initial, busy, onSubmit, onCancel }: { initial: ApiRoute | nu
   const [prefix, setPrefix] = useState(initial?.prefix ?? '')
   const [target, setTarget] = useState(initial?.targetUrl ?? 'http://localhost:8080')
   const [requireSubscription, setRequireSubscription] = useState(initial?.requireSubscription ?? true)
+  const [keyHeader, setKeyHeader] = useState(initial?.subscriptionKeyHeader ?? '')
   const [requireJwt, setRequireJwt] = useState(initial?.requireJwt ?? false)
   const [audience, setAudience] = useState(initial?.requiredAudience ?? '')
   const [scopes, setScopes] = useState(initial?.requiredScopes.join(', ') ?? '')
@@ -332,7 +342,8 @@ function ApiForm({ initial, busy, onSubmit, onCancel }: { initial: ApiRoute | nu
   }
   const prefixError = prefix && !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(prefix) ? 'Prefix: lowercase letters, digits, "-" or "_"' : null
   const targetError = target && !/^https?:\/\/[^\s]+$/.test(target) ? 'Target must be an http(s) URL' : null
-  const error = prefixError ?? targetError ?? injectError
+  const keyHeaderError = keyHeader && !/^[A-Za-z0-9-]{1,64}$/.test(keyHeader) ? 'Key header: letters, digits and "-"' : null
+  const error = prefixError ?? targetError ?? keyHeaderError ?? injectError
 
   return (
     <FormShell
@@ -347,6 +358,7 @@ function ApiForm({ initial, busy, onSubmit, onCancel }: { initial: ApiRoute | nu
           prefix,
           targetUrl: target.trim(),
           requireSubscription,
+          subscriptionKeyHeader: requireSubscription && keyHeader.trim() ? keyHeader.trim() : undefined,
           requireJwt,
           requiredAudience: requireJwt && audience.trim() ? audience.trim() : undefined,
           requiredScopes: requireJwt ? splitList(scopes) : [],
@@ -363,8 +375,11 @@ function ApiForm({ initial, busy, onSubmit, onCancel }: { initial: ApiRoute | nu
       </div>
       <input className="input font-mono" placeholder="http://localhost:8080" value={target} onChange={(event) => setTarget(event.target.value)} spellCheck={false} />
       <label className="flex items-center gap-2 text-[11px] text-muted">
-        <input type="checkbox" checked={requireSubscription} onChange={(event) => setRequireSubscription(event.target.checked)} /> Require Ocp-Apim-Subscription-Key
+        <input type="checkbox" checked={requireSubscription} onChange={(event) => setRequireSubscription(event.target.checked)} /> Require subscription key
       </label>
+      {requireSubscription && (
+        <input className="input font-mono" placeholder="Key header (default Ocp-Apim-Subscription-Key)" value={keyHeader} onChange={(event) => setKeyHeader(event.target.value)} spellCheck={false} />
+      )}
       <label className="flex items-center gap-2 text-[11px] text-muted">
         <input type="checkbox" checked={requireJwt} onChange={(event) => setRequireJwt(event.target.checked)} /> Validate JWT (local JWKS)
       </label>
