@@ -4,10 +4,9 @@ import { copyText, toast, useStoredState } from '@buswatch/shared-sdk'
 import { ConfirmDialog, Highlight, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
 import { newRequest, newScenario, sandboxApi, statusTone, type Integration, type SandboxState } from '../api'
 import { EnvironmentsDialog } from './EnvironmentsDialog'
+import { RequestTree } from './RequestTree'
 
 export type Selection = { kind: 'endpoint' | 'request'; id: string } | null
-
-const METHOD_TINT: Record<string, string> = { GET: 'text-ok', POST: 'text-warn', PUT: 'text-[#93C5FD]', PATCH: 'text-[#C4B5FD]', DELETE: 'text-[#FCA5A5]' }
 
 export function CollectionsPanel({
   state,
@@ -57,10 +56,11 @@ export function CollectionsPanel({
     )
   }
 
-  const addRequest = (integration: Integration) => {
+  const addRequest = (integration: Integration, folderId: string | null = null) => {
     const existing = state?.requests.filter((request) => request.integrationId === integration.id).length ?? 0
+    if (folderId) setCollapsed((current) => current.filter((item) => item !== `folder:${folderId}`))
     void run(
-      () => sandboxApi.createRequest(newRequest(integration.id, `New request ${existing + 1}`)),
+      () => sandboxApi.createRequest(newRequest(integration.id, `New request ${existing + 1}`, folderId)),
       `Request added to ${integration.name}`,
       (next) => {
         const created = next.requests.filter((request) => request.integrationId === integration.id).at(-1)
@@ -190,26 +190,18 @@ export function CollectionsPanel({
                 )
               })}
 
-              <div className="flex items-center justify-between px-1 pt-2">
-                <span className="text-[10px] uppercase tracking-wide text-ghost">HTTP requests</span>
-                <button className="text-[10px] text-faint hover:text-fg" onClick={() => addRequest(integration)}>+ request</button>
-              </div>
-              {requests.map((request) => {
-                const active = selection?.kind === 'request' && selection.id === request.id
-                return (
-                  <button
-                    key={request.id}
-                    onClick={() => onSelect({ kind: 'request', id: request.id })}
-                    className={cx('flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1.5 text-left', active ? 'bg-act-soft' : 'hover:bg-raised')}
-                    title={`${request.method} ${request.url}`}
-                  >
-                    <span className={cx('w-11 shrink-0 font-mono text-[10px] font-semibold', METHOD_TINT[request.method] ?? 'text-muted')}>{request.method}</span>
-                    <span className="min-w-0 flex-1 truncate text-[11px] text-fg">
-                      <Highlight text={request.name} query={q} />
-                    </span>
-                  </button>
-                )
-              })}
+              <RequestTree
+                integration={integration}
+                state={state}
+                requests={requests}
+                query={q}
+                selectedId={selection?.kind === 'request' ? selection.id : null}
+                collapsed={collapsed}
+                onToggle={toggle}
+                onSelect={(id) => onSelect({ kind: 'request', id })}
+                onAddRequest={(folderId) => addRequest(integration, folderId)}
+                run={(task, success) => run(task, success)}
+              />
                 </>
               )}
             </section>

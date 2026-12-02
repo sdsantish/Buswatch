@@ -42,8 +42,8 @@ export default function App(props: BuswatchRemoteProps) {
   const applyState = useCallback((next: SandboxState) => {
     setState(next)
     setError(null)
-    const { integrations, endpoints, requests, environments, activeEnvironmentId } = next
-    writeStored(STATE_KEY, { integrations, endpoints, requests, environments, activeEnvironmentId })
+    const { integrations, endpoints, requests, folders, environments, activeEnvironmentId } = next
+    writeStored(STATE_KEY, { integrations, endpoints, requests, folders, environments, activeEnvironmentId })
   }, [])
 
   const load = useCallback(() => {

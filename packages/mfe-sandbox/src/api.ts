@@ -74,7 +74,16 @@ export interface HttpRequest {
   auth: RequestAuth
   body: { mode: (typeof BODY_MODES)[number]['id']; raw: string; form: KeyValue[] }
   settings: { timeoutMs?: number; followRedirects: boolean; verifyTls: boolean }
+  /** Folder of the integration that holds it; null = at the root. */
+  folderId?: string | null
   createdAt: string
+}
+
+export interface Folder {
+  id: string
+  integrationId: string
+  name: string
+  parentId: string | null
 }
 
 export interface Environment {
@@ -87,6 +96,7 @@ export interface SandboxState {
   integrations: Integration[]
   endpoints: MockEndpoint[]
   requests: HttpRequest[]
+  folders: Folder[]
   environments: Environment[]
   activeEnvironmentId: string | null
 }
@@ -125,6 +135,7 @@ export interface TrafficEntry {
 export type EndpointInput = Omit<MockEndpoint, 'id' | 'createdAt'>
 export type RequestInput = Omit<HttpRequest, 'id' | 'createdAt'>
 export type EnvironmentInput = Omit<Environment, 'id'>
+export type FolderInput = Omit<Folder, 'id'>
 
 const BASE = '/api/sandbox'
 const send = (method: string, payload?: unknown): RequestInit => ({ method, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) })
@@ -141,6 +152,10 @@ export const sandboxApi = {
   createRequest: (input: RequestInput) => apiFetch<SandboxState>(`${BASE}/requests`, send('POST', input)),
   updateRequest: (id: string, input: RequestInput) => apiFetch<SandboxState>(`${BASE}/requests/${id}`, send('PUT', input)),
   deleteRequest: (id: string) => apiFetch<SandboxState>(`${BASE}/requests/${id}`, send('DELETE')),
+  createFolder: (input: FolderInput) => apiFetch<SandboxState>(`${BASE}/folders`, send('POST', input)),
+  updateFolder: (id: string, input: FolderInput) => apiFetch<SandboxState>(`${BASE}/folders/${id}`, send('PUT', input)),
+  /** Its requests and subfolders move up to its parent. */
+  deleteFolder: (id: string) => apiFetch<SandboxState>(`${BASE}/folders/${id}`, send('DELETE')),
   createEnvironment: (input: EnvironmentInput) => apiFetch<SandboxState>(`${BASE}/environments`, send('POST', input)),
   updateEnvironment: (id: string, input: EnvironmentInput) => apiFetch<SandboxState>(`${BASE}/environments/${id}`, send('PUT', input)),
   deleteEnvironment: (id: string) => apiFetch<SandboxState>(`${BASE}/environments/${id}`, send('DELETE')),
@@ -192,9 +207,10 @@ export function statusTone(status: number): 'ok' | 'warn' | 'danger' | 'neutral'
   return 'neutral'
 }
 
-export function newRequest(integrationId: string, name = 'New request'): RequestInput {
+export function newRequest(integrationId: string, name = 'New request', folderId: string | null = null): RequestInput {
   return {
     integrationId,
+    folderId,
     name,
     method: 'GET',
     url: '{{baseUrl}}/',
@@ -204,6 +220,16 @@ export function newRequest(integrationId: string, name = 'New request'): Request
     body: { mode: 'none', raw: '', form: [] },
     settings: { followRedirects: true, verifyTls: true },
   }
+}
+
+/** "Parent / Child" path of a folder, for selects. */
+export function folderPath(folders: Folder[], id: string | null | undefined): string {
+  const names: string[] = []
+  for (let current = folders.find((item) => item.id === id); current; current = folders.find((item) => item.id === current!.parentId)) {
+    names.unshift(current.name)
+    if (names.length > 20) break
+  }
+  return names.join(' / ')
 }
 
 /** Query string of the URL as rows (raw, without decoding: values may hold {{variables}}). */

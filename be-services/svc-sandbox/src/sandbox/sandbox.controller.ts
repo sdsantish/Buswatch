@@ -4,7 +4,7 @@ import { RequestTelemetryService } from '@buswatch/shared-backend';
 import type { Request, Response } from 'express';
 import { renderTemplate } from './matching.js';
 import { SandboxConfigService } from './sandbox.config.js';
-import { ActivateScenarioDto, ActiveEnvironmentDto, EndpointDto, EnvironmentDto, HttpRequestDto, ImportSandboxDto, IntegrationDto, SendDto } from './sandbox.dto.js';
+import { ActivateScenarioDto, ActiveEnvironmentDto, EndpointDto, EnvironmentDto, FolderDto, HttpRequestDto, ImportSandboxDto, IntegrationDto, SendDto } from './sandbox.dto.js';
 import { SandboxSenderService } from './sandbox-sender.service.js';
 import { SandboxLogService, bodyPreview, headerRecord, type TrafficEntry } from './sandbox-log.service.js';
 import { SandboxStateService } from './sandbox-state.service.js';
@@ -186,6 +186,21 @@ export class SandboxAdminController {
   @Delete('requests/:id')
   deleteRequest(@Param('id') id: string) {
     return this.state.deleteRequest(id);
+  }
+
+  @Post('folders')
+  createFolder(@Body() dto: FolderDto) {
+    return this.state.saveFolder(dto);
+  }
+
+  @Put('folders/:id')
+  updateFolder(@Param('id') id: string, @Body() dto: FolderDto) {
+    return this.state.saveFolder(dto, id);
+  }
+
+  @Delete('folders/:id')
+  deleteFolder(@Param('id') id: string) {
+    return this.state.deleteFolder(id);
   }
 
   @Post('environments')

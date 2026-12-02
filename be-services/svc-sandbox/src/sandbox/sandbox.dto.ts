@@ -292,6 +292,26 @@ export class HttpRequestDto {
   @ValidateNested()
   @Type(() => RequestSettingsDto)
   settings!: RequestSettingsDto;
+
+  /** Folder of the integration that holds it; none = at the root. */
+  @IsOptional()
+  @IsString()
+  folderId?: string | null;
+}
+
+/** Folder that groups the saved requests of an integration; folders nest through parentId. */
+export class FolderDto {
+  @IsString()
+  integrationId!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  parentId?: string | null;
 }
 
 export class EnvironmentDto {
@@ -354,6 +374,11 @@ class ImportRequest extends HttpRequestDto {
   createdAt!: string;
 }
 
+class ImportFolder extends FolderDto {
+  @IsString()
+  id!: string;
+}
+
 class ImportEnvironment extends EnvironmentDto {
   @IsString()
   id!: string;
@@ -387,6 +412,12 @@ export class ImportSandboxDto {
   @ValidateNested({ each: true })
   @Type(() => ImportEnvironment)
   environments?: ImportEnvironment[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ImportFolder)
+  folders?: ImportFolder[];
 
   @IsOptional()
   @IsString()

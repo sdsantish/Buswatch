@@ -5,6 +5,7 @@ import { ConfirmDialog, EmptyState, Pill, cx } from '@buswatch/shared-sdk/ui'
 import {
   BODY_MODES,
   HTTP_METHODS,
+  folderPath,
   formatJson,
   sandboxApi,
   statusTone,
@@ -173,6 +174,24 @@ export function RequestClient({
           placeholder="Request name"
           aria-label="Request name"
         />
+        <select
+          className="input h-7 w-auto max-w-[220px] text-[11px]"
+          value={draft.folderId ?? ''}
+          onChange={(event) => patch({ folderId: event.target.value || null })}
+          title="Folder (saved with the request)"
+          aria-label="Folder"
+        >
+          <option value="">No folder</option>
+          {state.folders
+            .filter((folder) => folder.integrationId === draft.integrationId)
+            .map((folder) => ({ id: folder.id, path: folderPath(state.folders, folder.id) }))
+            .sort((a, b) => a.path.localeCompare(b.path))
+            .map((folder) => (
+              <option key={folder.id} value={folder.id}>
+                {folder.path}
+              </option>
+            ))}
+        </select>
         {dirty && <span className="font-mono text-[10px] text-warn">unsaved</span>}
         <span className={cx('rounded border px-1.5 py-0.5 font-mono text-[10px]', environment ? 'border-act-line bg-act-soft text-[#93C5FD]' : 'border-line text-faint')} title="Active environment (change it in the left panel)">
           {environment ? `env · ${environment.name}` : 'no environment'}
