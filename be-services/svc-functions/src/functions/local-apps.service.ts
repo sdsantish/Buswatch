@@ -8,6 +8,7 @@ import { ConfigStore, RealtimeService } from '@buswatch/shared-backend';
 import { FunctionsAdminService } from './functions-admin.service.js';
 import { FunctionsConfigService } from './functions.config.js';
 import { identityEnvironment } from './app-identity.js';
+import { installedJdks, jdkAt, pickJdk, requiredJavaVersion, withJavaHome } from './java-runtime.js';
 import { effectiveSettings, readLocalSettings, resolveKeyVault, type EffectiveSetting } from './app-settings.js';
 
 export type LocalRuntime = 'java-maven' | 'node' | 'dotnet' | 'python' | 'other';
@@ -281,7 +282,32 @@ export class LocalAppsService implements OnModuleInit, OnModuleDestroy {
     const count = (source: string) => settings.filter((item) => item.source === source).length;
     this.log(app, `[buswatch] ${settings.length} variables: ${count('local.settings')} from ${localSettings.exists ? 'local.settings.json' : 'local.settings.json (missing)'}, ${count('override')} overrides, ${count('default') + count('identity')} from Buswatch`);
     // Every variable goes to the process: Core Tools skips local.settings.json keys already in the environment.
-    return { ...process.env, ...resolved.env, FORCE_COLOR: '0' };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...resolved.env, FORCE_COLOR: '0' };
+    return app.runtime === 'java-maven' ? this.javaEnvironment(app, env) : env;
+  }
+
+  /**
+   * Maven and the Java worker use JAVA_HOME. When the machine's JAVA_HOME is older than what the pom targets
+   * (<release>, <javaVersion>…), use the closest installed JDK that satisfies it. A JAVA_HOME set in the
+   * app's variables always wins.
+   */
+  private javaEnvironment(app: LocalApp, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    if (app.env.JAVA_HOME) {
+      this.log(app, `[buswatch] JAVA_HOME from the app's variables: ${app.env.JAVA_HOME}`);
+      return withJavaHome(env, app.env.JAVA_HOME);
+    }
+    const required = requiredJavaVersion(join(app.path, 'pom.xml'));
+    if (!required) return env;
+    const current = env.JAVA_HOME ? jdkAt(env.JAVA_HOME) : undefined;
+    const installed = installedJdks();
+    const jdk = pickJdk(required, current, installed);
+    if (!jdk) {
+      const found = installed.map((item) => item.major).sort((a, b) => a - b).join(', ') || 'none';
+      this.log(app, `[buswatch] the pom targets Java ${required} but no installed JDK is ${required}+ (found: ${found}). Install one or set JAVA_HOME in Variables.`);
+      return env;
+    }
+    this.log(app, `[buswatch] Java ${required} required by pom.xml: JDK ${jdk.version} (${jdk.home})${jdk === current ? '' : `, instead of JAVA_HOME ${current ? current.version : env.JAVA_HOME ?? '(unset)'}`}`);
+    return jdk === current ? env : withJavaHome(env, jdk.home);
   }
 
   async start(id: string, options: { build?: boolean } = {}): Promise<LocalAppState> {
