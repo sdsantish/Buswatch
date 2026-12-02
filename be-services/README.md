@@ -12,7 +12,7 @@ NestJS 12 monorepo (ESM, `nest-cli.json` in monorepo mode, `tsc` builder). In de
 | `svc-gateway` | 4005 | `/entra/{tenant}/*`, `/apim/{prefix}/*`, `/api/gateway/*` | Local Entra ID (discovery, JWKS, client_credentials, RS256) and APIM proxy with policies |
 | `svc-vault` | 4006 | `/kv/secrets/*`, `/appconfig/kv/*`, `/api/vault/*` | Secrets and flags by label, Key Vault and App Configuration emulation, .env / local.settings.json / YAML exports |
 | `svc-postgres` | 4007 | `/api/postgres/*` | node-postgres pool: schema, paginated tables with filters, read-only SQL runner, container start |
-| `svc-sandbox` | 4008 | `/mock/{namespace}/*`, `/api/sandbox/*` | External API mocks with scenarios, latency and connection drops; outbound webhooks |
+| `svc-sandbox` | 4008 | `/mock/{namespace}/*`, `/api/sandbox/*` | External API mocks with scenarios, latency, connection drops and callbacks; HTTP client with environments (`POST /api/sandbox/send`) |
 | `svc-infra` | 4009 | `/api/infra/*` | Docker daemon, containers by Compose stack, stats, logs, inspect, actions, `ensure-service`, `compose-up` |
 | `shared-backend` | — | — | Library: `SharedBackendModule`, `HotConfigService`, `DockerOrchestratorService`, WebSocket Hub, `bootstrapService` |
 
@@ -153,7 +153,7 @@ One Socket.IO server per process, with rooms `sb`, `storage`, `functions`, `tele
   | `telemetry:items`, `telemetry:cleared` | Telemetry received / buffer cleared |
   | `gateway:traffic`, `gateway:token`, `gateway:cleared`, `gateway:state` | APIM exchange, token issued, logs cleared, apps/APIs/keys changed |
   | `vault:changed` | Secrets, flags or labels changed |
-  | `sandbox:traffic`, `sandbox:cleared`, `sandbox:state` | Mock or webhook exchange, log cleared, integrations changed |
+  | `sandbox:traffic`, `sandbox:cleared`, `sandbox:state` | Mock or outbound request exchange, log cleared, state changed |
 
 - **Emitting from code**: inject `RealtimeService` and call `emit(room, event, payload)`.
 - **Domain gateways**: a domain that needs its own messages declares another `@WebSocketGateway`. It shares the Hub's server.

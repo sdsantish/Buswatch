@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { ConfigStore, RealtimeService } from '@buswatch/shared-backend';
-import type { EndpointDto, ImportSandboxDto, IntegrationDto, ScenarioDto, WebhookDto } from './sandbox.dto.js';
+import type { EndpointDto, EnvironmentDto, HttpRequestDto, ImportSandboxDto, IntegrationDto, LegacyWebhook, ScenarioDto } from './sandbox.dto.js';
+import { migrateWebhook, type Environment, type HttpRequestDef } from './http-request.js';
 import { matchPath } from './matching.js';
 
 export interface Integration extends IntegrationDto {
@@ -16,15 +17,26 @@ export interface MockEndpoint extends EndpointDto {
   createdAt: string;
 }
 
-export interface WebhookTemplate extends WebhookDto {
-  id: string;
-  createdAt: string;
-}
-
 export interface SandboxState {
   integrations: Integration[];
   endpoints: MockEndpoint[];
-  webhooks: WebhookTemplate[];
+  /** Saved HTTP requests (they replaced the outbound webhooks, migrated on load and import). */
+  requests: HttpRequestDef[];
+  environments: Environment[];
+  activeEnvironmentId: string | null;
+}
+
+interface StoredState extends Partial<SandboxState> {
+  webhooks?: LegacyWebhook[];
+}
+
+const EMPTY: SandboxState = { integrations: [], endpoints: [], requests: [], environments: [], activeEnvironmentId: null };
+
+function normalize(saved: StoredState | undefined): SandboxState {
+  const requests = [...(saved?.requests ?? []), ...(saved?.webhooks ?? []).map(migrateWebhook)];
+  const environments = saved?.environments ?? [];
+  const active = saved?.activeEnvironmentId && environments.some((item) => item.id === saved.activeEnvironmentId) ? saved.activeEnvironmentId : null;
+  return { integrations: saved?.integrations ?? [], endpoints: saved?.endpoints ?? [], requests, environments, activeEnvironmentId: active };
 }
 
 /** .buswatch-data/sandbox-state.config.json */
@@ -33,7 +45,7 @@ const STATE_FILE = 'sandbox-state';
 @Injectable()
 export class SandboxStateService implements OnModuleInit {
   private readonly logger = new Logger(SandboxStateService.name);
-  private state: SandboxState = { integrations: [], endpoints: [], webhooks: [] };
+  private state: SandboxState = EMPTY;
   private saving: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -42,9 +54,11 @@ export class SandboxStateService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const saved = await this.store.read<SandboxState>(STATE_FILE);
-    this.state = { integrations: saved?.value.integrations ?? [], endpoints: saved?.value.endpoints ?? [], webhooks: saved?.value.webhooks ?? [] };
-    this.logger.log(`${this.state.integrations.length} integration(s), ${this.state.endpoints.length} endpoint(s), ${this.state.webhooks.length} webhook(s)`);
+    const saved = await this.store.read<StoredState>(STATE_FILE);
+    this.state = normalize(saved?.value);
+    // Webhooks saved before requests existed are rewritten once as requests.
+    if (saved?.value.webhooks?.length) await this.commit(this.state);
+    this.logger.log(`${this.state.integrations.length} integration(s), ${this.state.endpoints.length} endpoint(s), ${this.state.requests.length} request(s), ${this.state.environments.length} environment(s)`);
   }
 
   get(): SandboxState {
@@ -55,7 +69,7 @@ export class SandboxStateService implements OnModuleInit {
     this.state = next;
     this.saving = this.saving.then(() => this.store.write(STATE_FILE, this.state)).catch((error: unknown) => this.logger.error(`Could not save: ${String(error)}`));
     await this.saving;
-    this.realtime.emit('sandbox', 'sandbox:state', { integrations: next.integrations.length, endpoints: next.endpoints.length, webhooks: next.webhooks.length });
+    this.realtime.emit('sandbox', 'sandbox:state', { integrations: next.integrations.length, endpoints: next.endpoints.length, requests: next.requests.length });
     return next;
   }
 
@@ -72,14 +86,26 @@ export class SandboxStateService implements OnModuleInit {
     return this.commit({ ...this.state, integrations: id ? this.state.integrations.map((item) => (item.id === id ? value : item)) : [...this.state.integrations, value] });
   }
 
-  /** Borra la integración con sus endpoints y webhooks. */
+  /** Borra la integración con sus endpoints y requests (y los callbacks que apuntaban a ellas). */
   deleteIntegration(id: string): Promise<SandboxState> {
     this.integration(id);
+    const removed = new Set(this.state.requests.filter((item) => item.integrationId === id).map((item) => item.id));
     return this.commit({
+      ...this.state,
       integrations: this.state.integrations.filter((item) => item.id !== id),
-      endpoints: this.state.endpoints.filter((item) => item.integrationId !== id),
-      webhooks: this.state.webhooks.filter((item) => item.integrationId !== id),
+      endpoints: this.withoutCallbacks(this.state.endpoints.filter((item) => item.integrationId !== id), removed),
+      requests: this.state.requests.filter((item) => item.integrationId !== id),
     });
+  }
+
+  private withoutCallbacks(endpoints: MockEndpoint[], requestIds: Set<string>): MockEndpoint[] {
+    if (!requestIds.size) return endpoints;
+    return endpoints.map((endpoint) => ({
+      ...endpoint,
+      scenarios: endpoint.scenarios.map((scenario) =>
+        scenario.callbacks?.some((callback) => requestIds.has(callback.requestId)) ? { ...scenario, callbacks: scenario.callbacks.filter((callback) => !requestIds.has(callback.requestId)) } : scenario,
+      ),
+    }));
   }
 
   private checkEndpoint(dto: EndpointDto, id?: string) {
@@ -88,6 +114,11 @@ export class SandboxStateService implements OnModuleInit {
     if (new Set(dto.scenarios.map((scenario) => scenario.id)).size !== dto.scenarios.length) throw new BadRequestException('Scenario ids must be unique');
     const clash = this.state.endpoints.find((item) => item.id !== id && item.integrationId === dto.integrationId && item.method === dto.method && item.path === dto.path);
     if (clash) throw new ConflictException(`${dto.method} ${dto.path} already exists in this integration`);
+    for (const scenario of dto.scenarios) {
+      for (const callback of scenario.callbacks ?? []) {
+        if (!this.state.requests.some((item) => item.id === callback.requestId)) throw new BadRequestException(`Scenario "${scenario.name}": callback request ${callback.requestId} not found`);
+      }
+    }
   }
 
   saveEndpoint(dto: EndpointDto, id?: string): Promise<SandboxState> {
@@ -110,17 +141,57 @@ export class SandboxStateService implements OnModuleInit {
     return this.commit({ ...this.state, endpoints: this.state.endpoints.filter((item) => item.id !== id) });
   }
 
-  saveWebhook(dto: WebhookDto, id?: string): Promise<SandboxState> {
-    this.integration(dto.integrationId);
-    const existing = id ? this.state.webhooks.find((item) => item.id === id) : undefined;
-    if (id && !existing) throw new NotFoundException(`Webhook ${id} not found`);
-    const value: WebhookTemplate = { ...dto, id: id ?? randomUUID(), createdAt: existing?.createdAt ?? new Date().toISOString() };
-    return this.commit({ ...this.state, webhooks: id ? this.state.webhooks.map((item) => (item.id === id ? value : item)) : [...this.state.webhooks, value] });
+  request(id: string): HttpRequestDef {
+    const found = this.state.requests.find((item) => item.id === id);
+    if (!found) throw new NotFoundException(`Request ${id} not found`);
+    return found;
   }
 
-  deleteWebhook(id: string): Promise<SandboxState> {
-    if (!this.state.webhooks.some((item) => item.id === id)) throw new NotFoundException(`Webhook ${id} not found`);
-    return this.commit({ ...this.state, webhooks: this.state.webhooks.filter((item) => item.id !== id) });
+  saveRequest(dto: HttpRequestDto, id?: string): Promise<SandboxState> {
+    this.integration(dto.integrationId);
+    const existing = id ? this.request(id) : undefined;
+    const value: HttpRequestDef = { ...dto, id: id ?? randomUUID(), createdAt: existing?.createdAt ?? new Date().toISOString() };
+    return this.commit({ ...this.state, requests: id ? this.state.requests.map((item) => (item.id === id ? value : item)) : [...this.state.requests, value] });
+  }
+
+  /** Also drops it from the scenarios that fired it as a callback. */
+  deleteRequest(id: string): Promise<SandboxState> {
+    this.request(id);
+    return this.commit({ ...this.state, requests: this.state.requests.filter((item) => item.id !== id), endpoints: this.withoutCallbacks(this.state.endpoints, new Set([id])) });
+  }
+
+  environment(id: string): Environment {
+    const found = this.state.environments.find((item) => item.id === id);
+    if (!found) throw new NotFoundException(`Environment ${id} not found`);
+    return found;
+  }
+
+  activeEnvironment(): Environment | undefined {
+    return this.state.environments.find((item) => item.id === this.state.activeEnvironmentId);
+  }
+
+  saveEnvironment(dto: EnvironmentDto, id?: string): Promise<SandboxState> {
+    if (id) this.environment(id);
+    const clash = this.state.environments.find((item) => item.name.toLowerCase() === dto.name.trim().toLowerCase() && item.id !== id);
+    if (clash) throw new ConflictException(`Environment ${dto.name} already exists`);
+    const value: Environment = { id: id ?? randomUUID(), name: dto.name.trim(), variables: dto.variables };
+    const environments = id ? this.state.environments.map((item) => (item.id === id ? value : item)) : [...this.state.environments, value];
+    // The first environment created becomes the active one.
+    return this.commit({ ...this.state, environments, activeEnvironmentId: this.state.activeEnvironmentId ?? value.id });
+  }
+
+  deleteEnvironment(id: string): Promise<SandboxState> {
+    this.environment(id);
+    return this.commit({
+      ...this.state,
+      environments: this.state.environments.filter((item) => item.id !== id),
+      activeEnvironmentId: this.state.activeEnvironmentId === id ? null : this.state.activeEnvironmentId,
+    });
+  }
+
+  activateEnvironment(id: string | null): Promise<SandboxState> {
+    if (id) this.environment(id);
+    return this.commit({ ...this.state, activeEnvironmentId: id });
   }
 
   replace(dto: ImportSandboxDto): Promise<SandboxState> {
@@ -129,7 +200,16 @@ export class SandboxStateService implements OnModuleInit {
       if (namespaces.has(integration.namespace)) throw new ConflictException(`Duplicate namespace ${integration.namespace}`);
       namespaces.add(integration.namespace);
     }
-    return this.commit({ integrations: dto.integrations, endpoints: dto.endpoints, webhooks: dto.webhooks });
+    return this.commit(
+      normalize({
+        integrations: dto.integrations,
+        endpoints: dto.endpoints,
+        requests: dto.requests,
+        webhooks: dto.webhooks,
+        environments: dto.environments,
+        activeEnvironmentId: dto.activeEnvironmentId ?? null,
+      }),
+    );
   }
 
   /** Endpoint más específico del namespace para el método y la ruta. */

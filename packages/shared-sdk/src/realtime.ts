@@ -96,7 +96,7 @@ export interface RealtimeServerEvents {
   /** Intercambio del sandbox (mock entrante o webhook saliente; el tipo vive en mfe-sandbox). */
   'sandbox:traffic': RoomEnvelope & { entry: unknown }
   'sandbox:cleared': RoomEnvelope
-  'sandbox:state': RoomEnvelope & { integrations: number; endpoints: number; webhooks: number }
+  'sandbox:state': RoomEnvelope & { integrations: number; endpoints: number; requests: number }
   /** Cambió el contenido de Key Vault / App Configuration local. */
   'vault:changed': RoomEnvelope & { action: string; ids: string[] }
   /** Cambiaron las App Registrations, APIs o Subscription Keys. */

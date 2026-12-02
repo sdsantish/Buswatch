@@ -16,10 +16,27 @@ export interface TrafficEntry {
   durationMs: number;
   /** Latencia simulada aplicada (solo inbound). */
   latencyMs?: number;
-  /** Escenario que respondió o webhook que se disparó. */
+  /** Escenario que respondió, request enviada o callback que la disparó. */
   source?: string;
   endpointId?: string;
-  webhookId?: string;
+  /** Saved request that was sent (outbound). */
+  requestId?: string;
+  /** Environment whose variables applied (outbound). */
+  environment?: string;
+  /** {{expressions}} that nothing resolved: sent literally. */
+  unresolved?: string[];
+  /** Equivalent curl command (outbound). */
+  curl?: string;
+  statusText?: string;
+  httpVersion?: string;
+  /** Time to the first response byte (outbound). */
+  firstByteMs?: number;
+  /** Response body size in bytes (outbound). */
+  sizeBytes?: number;
+  truncated?: boolean;
+  /** Redirects followed (outbound). */
+  redirects?: string[];
+  remoteAddress?: string;
   error?: string;
   requestHeaders: Record<string, string>;
   requestBody?: string;
@@ -54,11 +71,11 @@ export class SandboxLogService {
 
 const PREVIEW = 64 * 1024;
 
-export function bodyPreview(buffer: Buffer, contentType?: string): string | undefined {
+export function bodyPreview(buffer: Buffer, contentType?: string, limit = PREVIEW): string | undefined {
   if (!buffer.length) return undefined;
-  if (contentType && !/json|xml|text|form|javascript|yaml|graphql/i.test(contentType)) return `<${buffer.length} bytes of ${contentType}>`;
-  const text = buffer.subarray(0, PREVIEW).toString('utf8');
-  return buffer.length > PREVIEW ? `${text}\n… (${buffer.length - PREVIEW} more bytes)` : text;
+  if (contentType && !/json|xml|text|form|javascript|yaml|graphql|html|csv/i.test(contentType)) return `<${buffer.length} bytes of ${contentType}>`;
+  const text = buffer.subarray(0, limit).toString('utf8');
+  return buffer.length > limit ? `${text}\n… (${buffer.length - limit} more bytes)` : text;
 }
 
 export function headerRecord(source: Record<string, string | string[] | undefined> | Headers): Record<string, string> {

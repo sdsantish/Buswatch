@@ -48,21 +48,37 @@ function lookup(source: unknown, path: string[]): unknown {
 
 const UNIT_MS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
+export const EMPTY_CONTEXT: TemplateContext = { params: {}, query: {}, headers: {}, body: undefined };
+
+export interface RenderOptions {
+  /** Environment variables: {{name}} takes the variable's value (itself rendered, one level deep). */
+  vars?: Record<string, string>;
+  /** Collects the {{expressions}} left as they were (unknown variable, no request context). */
+  unresolved?: Set<string>;
+}
+
 /**
- * {{request.params.id}}, {{request.query.x}}, {{request.headers.x}}, {{request.body.a.b}}, {{uuid}}, {{now}},
- * {{now+5m}} / {{now-30s}} (offset in s, m, h or d), {{timestamp}}.
+ * {{name}} (environment variable), {{request.params.id}}, {{request.query.x}}, {{request.headers.x}},
+ * {{request.body.a.b}}, {{uuid}}, {{now}}, {{now+5m}} / {{now-30s}} (offset in s, m, h or d), {{timestamp}}.
  */
-export function renderTemplate(template: string, context: TemplateContext): string {
+export function renderTemplate(template: string, context: TemplateContext, options: RenderOptions = {}): string {
   return template.replace(/\{\{\s*([\w.+-]+)\s*\}\}/g, (match, expression: string) => {
+    if (options.vars && Object.hasOwn(options.vars, expression)) {
+      return renderTemplate(options.vars[expression], context, { unresolved: options.unresolved });
+    }
+    const keep = () => {
+      options.unresolved?.add(expression);
+      return match;
+    };
     if (expression === 'uuid') return randomUUID();
     if (expression === 'now') return new Date().toISOString();
     const offset = /^now([+-])(\d+)([smhd])$/.exec(expression);
     if (offset) return new Date(Date.now() + (offset[1] === '-' ? -1 : 1) * Number(offset[2]) * UNIT_MS[offset[3]]).toISOString();
     if (expression === 'timestamp') return String(Date.now());
     const [root, section, ...rest] = expression.split('.');
-    if (root !== 'request' || !section) return match;
+    if (root !== 'request' || !section) return keep();
     const source = section === 'params' ? context.params : section === 'query' ? context.query : section === 'headers' ? context.headers : section === 'body' ? context.body : undefined;
-    if (source === undefined) return match;
+    if (source === undefined) return keep();
     const value = rest.length ? lookup(source, section === 'headers' ? rest.map((key) => key.toLowerCase()) : rest) : source;
     if (value === undefined) return '';
     return typeof value === 'object' ? JSON.stringify(value) : String(value);

@@ -4,7 +4,8 @@ import { RequestTelemetryService } from '@buswatch/shared-backend';
 import type { Request, Response } from 'express';
 import { renderTemplate } from './matching.js';
 import { SandboxConfigService } from './sandbox.config.js';
-import { ActivateScenarioDto, DispatchDto, EndpointDto, ImportSandboxDto, IntegrationDto, WebhookDto } from './sandbox.dto.js';
+import { ActivateScenarioDto, ActiveEnvironmentDto, EndpointDto, EnvironmentDto, HttpRequestDto, ImportSandboxDto, IntegrationDto, SendDto } from './sandbox.dto.js';
+import { SandboxSenderService } from './sandbox-sender.service.js';
 import { SandboxLogService, bodyPreview, headerRecord, type TrafficEntry } from './sandbox-log.service.js';
 import { SandboxStateService } from './sandbox-state.service.js';
 
@@ -24,6 +25,7 @@ export class MockController {
     private readonly log: SandboxLogService,
     private readonly hot: SandboxConfigService,
     private readonly telemetry: RequestTelemetryService,
+    private readonly sender: SandboxSenderService,
   ) {}
 
   @All(['', '*path'])
@@ -111,6 +113,8 @@ export class MockController {
     for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
     res.send(req.method === 'HEAD' ? undefined : payload);
     finish(scenario.status, headers, payload);
+    // Like the real provider notifying back (e.g. Minka calling the listeners): after the response.
+    this.sender.fireCallbacks(scenario.callbacks, context, scenario.name);
   }
 }
 
@@ -119,7 +123,7 @@ export class SandboxAdminController {
   constructor(
     private readonly state: SandboxStateService,
     private readonly log: SandboxLogService,
-    private readonly hot: SandboxConfigService,
+    private readonly sender: SandboxSenderService,
   ) {}
 
   /** Incluye la URL base de los mocks vista por quien llama (para copiar URLs completas). */
@@ -169,19 +173,48 @@ export class SandboxAdminController {
     return this.state.deleteEndpoint(id);
   }
 
-  @Post('webhooks')
-  createWebhook(@Body() dto: WebhookDto) {
-    return this.state.saveWebhook(dto);
+  @Post('requests')
+  createRequest(@Body() dto: HttpRequestDto) {
+    return this.state.saveRequest(dto);
   }
 
-  @Put('webhooks/:id')
-  updateWebhook(@Param('id') id: string, @Body() dto: WebhookDto) {
-    return this.state.saveWebhook(dto, id);
+  @Put('requests/:id')
+  updateRequest(@Param('id') id: string, @Body() dto: HttpRequestDto) {
+    return this.state.saveRequest(dto, id);
   }
 
-  @Delete('webhooks/:id')
-  deleteWebhook(@Param('id') id: string) {
-    return this.state.deleteWebhook(id);
+  @Delete('requests/:id')
+  deleteRequest(@Param('id') id: string) {
+    return this.state.deleteRequest(id);
+  }
+
+  @Post('environments')
+  createEnvironment(@Body() dto: EnvironmentDto) {
+    return this.state.saveEnvironment(dto);
+  }
+
+  @Put('environments/:id')
+  updateEnvironment(@Param('id') id: string, @Body() dto: EnvironmentDto) {
+    return this.state.saveEnvironment(dto, id);
+  }
+
+  @Delete('environments/:id')
+  deleteEnvironment(@Param('id') id: string) {
+    return this.state.deleteEnvironment(id);
+  }
+
+  /** Environment whose variables apply to sends and callbacks (null = none). */
+  @Put('environments-active')
+  activateEnvironment(@Body() dto: ActiveEnvironmentDto) {
+    return this.state.activateEnvironment(dto.id ?? null);
+  }
+
+  /** Sends a request (saved or a draft) from the backend: no CORS, local CA trusted. */
+  @Post('send')
+  @HttpCode(200)
+  send(@Body() dto: SendDto) {
+    const saved = dto.requestId ? this.state.get().requests.find((item) => item.id === dto.requestId) : undefined;
+    return this.sender.send(dto.request, { requestId: saved?.id, environmentId: dto.environmentId });
   }
 
   @Get('logs')
@@ -194,56 +227,5 @@ export class SandboxAdminController {
   clear() {
     this.log.clear();
     return { ok: true };
-  }
-
-  /** Webhook saliente real desde el backend (sin CORS). */
-  @Post('dispatch')
-  @HttpCode(200)
-  async dispatch(@Body() dto: DispatchDto) {
-    const webhook = dto.webhookId ? this.state.get().webhooks.find((item) => item.id === dto.webhookId) : undefined;
-    const integration = webhook ? this.state.get().integrations.find((item) => item.id === webhook.integrationId) : undefined;
-    const started = performance.now();
-    // Sin petición entrante: solo {{uuid}}, {{now}} y {{timestamp}} (un id nuevo en cada envío).
-    const empty = { params: {}, query: {}, headers: {}, body: undefined };
-    const body = renderTemplate(dto.body, empty);
-    const sendsBody = dto.method !== 'GET' && body !== '';
-    const headers = Object.fromEntries(Object.entries(dto.headers).map(([key, value]) => [key, renderTemplate(value, empty)]));
-    if (sendsBody && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) headers['content-type'] = /^\s*[[{]/.test(body) ? 'application/json' : 'text/plain; charset=utf-8';
-    const entry: TrafficEntry = {
-      id: randomUUID(),
-      at: new Date().toISOString(),
-      direction: 'outbound',
-      integrationId: integration?.id,
-      namespace: integration?.namespace,
-      method: dto.method,
-      url: dto.url,
-      status: 0,
-      durationMs: 0,
-      source: webhook?.name ?? 'ad hoc',
-      webhookId: webhook?.id,
-      requestHeaders: headers,
-      requestBody: sendsBody ? body : undefined,
-    };
-    try {
-      const response = await fetch(dto.url, { method: dto.method, headers, body: sendsBody ? body : undefined, redirect: 'manual', signal: AbortSignal.timeout(this.hot.config.dispatchTimeoutMs) });
-      const buffer = Buffer.from(await response.arrayBuffer());
-      Object.assign(entry, {
-        status: response.status,
-        durationMs: Math.round(performance.now() - started),
-        responseHeaders: headerRecord(response.headers),
-        responseBody: bodyPreview(buffer, response.headers.get('content-type') ?? undefined),
-      });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string } }).cause?.code;
-      const message =
-        (error as Error).name === 'TimeoutError'
-          ? `No answer in ${this.hot.config.dispatchTimeoutMs} ms`
-          : cause === 'ECONNREFUSED'
-            ? `Nothing is listening on ${new URL(dto.url).host}`
-            : `${(error as Error).message}${cause ? ` (${cause})` : ''}`;
-      Object.assign(entry, { durationMs: Math.round(performance.now() - started), error: message });
-    }
-    this.log.add(entry);
-    return entry;
   }
 }
