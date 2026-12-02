@@ -8,6 +8,8 @@ describe('matchPath', () => {
     expect(matchPath('/v1/payments/:id', '/v1/payments')).toBeNull();
     expect(matchPath('/v1/payments', '/v1/payments/42')).toBeNull();
     expect(matchPath('/', '/')).toEqual({ params: {}, score: 1 });
+    expect(matchPath('/keys/@EXPORT', '/keys/%40EXPORT')).toEqual({ params: {}, score: 7 });
+    expect(matchPath('/keys/a%zz', '/keys/a%zz')).toEqual({ params: {}, score: 7 });
   });
 });
 

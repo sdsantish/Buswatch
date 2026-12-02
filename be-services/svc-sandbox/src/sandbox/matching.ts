@@ -20,7 +20,8 @@ export function matchPath(pattern: string, path: string): { params: Record<strin
     if (part.startsWith(':')) {
       params[part.slice(1)] = decodeURIComponent(value);
       score += 1;
-    } else if (part === value) {
+    } else if (part === value || safeDecode(value) === part) {
+      // A literal written decoded ("/keys/@alias") matches the encoded request ("/keys/%40alias").
       score += 3;
     } else {
       return null;
@@ -59,4 +60,13 @@ export function renderTemplate(template: string, context: TemplateContext): stri
     if (value === undefined) return '';
     return typeof value === 'object' ? JSON.stringify(value) : String(value);
   });
+}
+
+/** decodeURIComponent that leaves a malformed escape ("%zz") as it is instead of throwing. */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
