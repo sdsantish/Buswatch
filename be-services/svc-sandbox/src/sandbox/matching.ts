@@ -46,11 +46,18 @@ function lookup(source: unknown, path: string[]): unknown {
   return current;
 }
 
-/** {{request.params.id}}, {{request.query.x}}, {{request.headers.x}}, {{request.body.a.b}}, {{uuid}}, {{now}}, {{timestamp}}. */
+const UNIT_MS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/**
+ * {{request.params.id}}, {{request.query.x}}, {{request.headers.x}}, {{request.body.a.b}}, {{uuid}}, {{now}},
+ * {{now+5m}} / {{now-30s}} (offset in s, m, h or d), {{timestamp}}.
+ */
 export function renderTemplate(template: string, context: TemplateContext): string {
-  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (match, expression: string) => {
+  return template.replace(/\{\{\s*([\w.+-]+)\s*\}\}/g, (match, expression: string) => {
     if (expression === 'uuid') return randomUUID();
     if (expression === 'now') return new Date().toISOString();
+    const offset = /^now([+-])(\d+)([smhd])$/.exec(expression);
+    if (offset) return new Date(Date.now() + (offset[1] === '-' ? -1 : 1) * Number(offset[2]) * UNIT_MS[offset[3]]).toISOString();
     if (expression === 'timestamp') return String(Date.now());
     const [root, section, ...rest] = expression.split('.');
     if (root !== 'request' || !section) return match;

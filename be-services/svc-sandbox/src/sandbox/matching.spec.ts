@@ -25,4 +25,13 @@ describe('renderTemplate', () => {
     expect(parsed).toMatchObject({ id: '7', q: 'y', h: 't-1', amount: 15, keep: '{{other}}' });
     expect(parsed.u).toMatch(/^[0-9a-f-]{36}$/);
   });
+
+  it('renders now with an offset and leaves unknown units alone', () => {
+    const before = Date.now();
+    const parsed = JSON.parse(renderTemplate('{"later":"{{now+5m}}","earlier":"{{ now-30s }}","bad":"{{now+5y}}"}', { params: {}, query: {}, headers: {}, body: undefined }));
+    expect(Date.parse(parsed.later) - before).toBeGreaterThanOrEqual(5 * 60_000 - 50);
+    expect(Date.parse(parsed.later) - before).toBeLessThan(5 * 60_000 + 5_000);
+    expect(before - Date.parse(parsed.earlier)).toBeGreaterThanOrEqual(30_000 - 5_000);
+    expect(parsed.bad).toBe('{{now+5y}}');
+  });
 });

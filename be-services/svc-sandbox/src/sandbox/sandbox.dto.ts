@@ -78,7 +78,7 @@ export class ScenarioDto {
   @Validate(HeaderMapConstraint)
   headers!: Record<string, string>;
 
-  /** Admite {{request.params.x}}, {{request.query.x}}, {{request.headers.x}}, {{request.body.x}}, {{uuid}}, {{now}}. */
+  /** Admite {{request.params.x}}, {{request.query.x}}, {{request.headers.x}}, {{request.body.x}}, {{uuid}}, {{now}}, {{now+5m}}. */
   @IsString()
   @MaxLength(1024 * 1024)
   body!: string;

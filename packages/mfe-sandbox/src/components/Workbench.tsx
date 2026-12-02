@@ -122,7 +122,7 @@ export function EndpointEditor({ endpoint, namespace, mockBase, onChange }: { en
         <button className="mt-1.5 flex w-full items-center gap-1 truncate font-mono text-[10px] text-faint hover:text-fg" onClick={() => void copyText(url, 'Mock URL copied')} title="Copy URL">
           <Copy size={10} className="shrink-0" /> {url}
         </button>
-        <p className="mt-1 text-[10px] text-ghost">:param matches one segment, * the rest. Body and headers accept {'{{request.params.id}}'}, {'{{request.query.x}}'}, {'{{request.headers.x}}'}, {'{{request.body.a.b}}'}, {'{{uuid}}'}, {'{{now}}'}.</p>
+        <p className="mt-1 text-[10px] text-ghost">:param matches one segment, * the rest. Body and headers accept {'{{request.params.id}}'}, {'{{request.query.x}}'}, {'{{request.headers.x}}'}, {'{{request.body.a.b}}'}, {'{{uuid}}'}, {'{{now}}'}, {'{{now+5m}}'}.</p>
       </Section>
 
       <Section
@@ -301,7 +301,7 @@ export function WebhookEditor({ webhook, onChange }: { webhook: WebhookTemplate;
               <Save size={12} /> {dirty ? 'Save' : 'Saved'}
             </button>
           </div>
-          <p className="text-[10px] text-ghost">Sent from the backend (no CORS). {'{{uuid}}'}, {'{{now}}'} and {'{{timestamp}}'} are rendered on every send.</p>
+          <p className="text-[10px] text-ghost">Sent from the backend (no CORS). {'{{uuid}}'}, {'{{now}}'}, {'{{now+5m}}'} and {'{{timestamp}}'} are rendered on every send.</p>
         </div>
       </Section>
       {result && <ExchangeView entry={result} />}
