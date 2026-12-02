@@ -79,6 +79,16 @@ export function FiltersPanel({
             <button className="btn w-full justify-center" onClick={() => void copyText(receiver.connectionString, 'Connection string copied')} title={receiver.connectionString}>
               <Copy size={12} /> Copy connection string
             </button>
+            {receiver.otlpEndpoint && (
+              <button
+                className="btn w-full justify-center"
+                onClick={() => void copyText(`OTEL_EXPORTER_OTLP_ENDPOINT=${receiver.otlpEndpoint}
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, 'OTLP settings copied')}
+                title={`OpenTelemetry (OTLP/HTTP): ${receiver.otlpEndpoint}/v1/traces and /v1/logs. Container Apps get it automatically.`}
+              >
+                <Copy size={12} /> Copy OTLP settings
+              </button>
+            )}
             <p className="font-mono text-[10px] leading-4 text-faint">
               {stats!.accepted} accepted · {stats!.rejected} rejected · {stats!.buffered}/{stats!.bufferSize} buffered
               {stats!.evicted > 0 && ` · ${stats!.evicted} evicted`}

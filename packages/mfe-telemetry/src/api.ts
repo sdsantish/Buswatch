@@ -48,6 +48,8 @@ export interface Receiver {
   ingestionEndpoint: string
   trackUrl: string
   connectionString: string
+  /** Base URL for OTEL_EXPORTER_OTLP_ENDPOINT (http/protobuf or http/json); the exporters add /v1/traces and /v1/logs. */
+  otlpEndpoint?: string
   stats: { accepted: number; evicted: number; rejected: number; batches: number; lastBatchAt?: string; bufferSize: number; buffered: number }
 }
 

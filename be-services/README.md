@@ -8,7 +8,7 @@ NestJS 12 monorepo (ESM, `nest-cli.json` in monorepo mode, `tsc` builder). In de
 | `svc-service-bus` | 4001 | `/api/service-bus/*` | Service Bus emulator: topology, counts, peek / receive & delete / send / purge / delete, AMQP link pool, live tail (`sb:watch`), emulator status push (`sb:status`), `ensure-up` |
 | `svc-storage` | 4002 | `/api/storage/*` | Azurite Blob: containers with access level, virtual hierarchy listing, streaming upload, metadata, bulk delete, SAS URLs, change push (`storage:changed`), `ensure-up` + CORS |
 | `svc-functions` | 4003 | `/api/functions/*` | Local Function hosts: status, triggers, admin invoke, HTTP runner, container start |
-| `svc-telemetry` | 4004 | `/v2/track`, `/ai/v2/track` (+ `v2.1`), `/api/telemetry/*` | Application Insights receiver (JSON, NDJSON, gzip), circular buffer, `telemetry:items` |
+| `svc-telemetry` | 4004 | `/v2/track`, `/ai/v2/track` (+ `v2.1`), `/v1/traces`, `/v1/logs`, `/api/telemetry/*` | Application Insights receiver (JSON, NDJSON, gzip) and OTLP/HTTP receiver (protobuf or JSON; spans and logs mapped to AI items), circular buffer, `telemetry:items` |
 | `svc-gateway` | 4005 | `/entra/{tenant}/*`, `/apim/{prefix}/*`, `/api/gateway/*` | Local Entra ID (discovery, JWKS, client_credentials, RS256) and APIM proxy with policies |
 | `svc-vault` | 4006 | `/kv/secrets/*`, `/appconfig/kv/*`, `/api/vault/*` | Secrets and flags by label, Key Vault and App Configuration emulation, .env / local.settings.json / YAML exports |
 | `svc-postgres` | 4007 | `/api/postgres/*` | node-postgres pool: schema, paginated tables with filters, read-only SQL runner, container start |

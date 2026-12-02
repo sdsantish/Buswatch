@@ -14,7 +14,7 @@ const portOf = (id) => svcPort(remotes.find((remote) => remote.id === id))
 
 // Superficies emuladas que llaman las apps (además de /api/<id>/) y el svc que las atiende.
 const NATIVE = [
-  ['~ ^/(v2|v2\\.1|ai|live)/', 'telemetry'],
+  ['~ ^/(v2|v2\\.1|ai|live|v1|otlp)/', 'telemetry'],
   ['/entra/', 'gateway'],
   ['/apim/', 'gateway'],
   ['/msi/', 'gateway'],

@@ -24,7 +24,7 @@ The registry lives in [`packages/shared-sdk/remotes.json`](packages/shared-sdk/r
 | Service Bus | `/service-bus` | 5181 | svc-service-bus :4001 | Topics, subscriptions, DLQ, live tail and a message composer on the official emulator |
 | Storage | `/storage` | 5182 | svc-storage :4002 | Azurite containers, hierarchy, streaming upload, preview, metadata, SAS |
 | Functions | `/functions` | 5183 | svc-functions :4003 | Local Function hosts: status, triggers, "Trigger now", HTTP runner |
-| Telemetry | `/telemetry` | 5184 | svc-telemetry :4004 | Application Insights receiver (`/v2/track`), live stream, trace correlator |
+| Telemetry | `/telemetry` | 5184 | svc-telemetry :4004 | Application Insights (`/v2/track`) and OpenTelemetry OTLP/HTTP (`/v1/traces`, `/v1/logs`) receiver, live stream, trace correlator |
 | Identity & Gateway | `/gateway` | 5185 | svc-gateway :4005 | Local Entra ID (OIDC, RS256 JWT) and an APIM reverse proxy with policies |
 | Key Vault | `/vault` | 5186 | svc-vault :4006 | Secrets and feature flags by label, Key Vault and App Configuration emulation, config exports |
 | Databases | `/postgres` | 5187 | svc-postgres :4007 | PostgreSQL, SQL Server and MySQL: connections, explorer, row editing, table designer, structure and SQL |

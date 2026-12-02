@@ -649,6 +649,8 @@ export class ContainerAppsService implements OnModuleInit {
     }
     // Managed identity like Azure Container Apps: IDENTITY_ENDPOINT / IDENTITY_HEADER (unless the app sets them).
     if (!values.has('IDENTITY_ENDPOINT') && !template.env.some((item) => item.name === 'IDENTITY_ENDPOINT')) for (const [key, value] of await this.identityEnv()) values.set(key, value);
+    // OpenTelemetry to Buswatch Telemetry (OTLP/HTTP), unless the app exports somewhere reachable itself.
+    for (const [key, value] of this.otlpEnv(values, template.env.map((item) => item.name))) values.set(key, value);
     for (const variable of template.env) values.set(variable.name, variable.secretRef ? await this.secret(variable.secretRef, undefined, variable.name) : (variable.value ?? ''));
     // Key Vault references in the files or the portal (https://<vault>.vault.azure.net/secrets/<name>[/<version>]
     // or @Microsoft.KeyVault(...)), as Azure Container Apps resolves keyvaultref secrets.
@@ -657,6 +659,28 @@ export class ContainerAppsService implements OnModuleInit {
       if (reference) values.set(key, await this.secret(reference.secret, reference.version, key));
     }
     return [...values.entries()];
+  }
+
+  /**
+   * OTLP exporter settings pointing at Buswatch Telemetry (POST /v1/traces, /v1/logs on the backend). Skipped when the
+   * portal sets an endpoint, or the env files set one that isn't localhost (inside a replica localhost is the
+   * replica itself, where no collector runs). Both the OTEL_* and the Quarkus names are set.
+   */
+  private otlpEnv(values: Map<string, string>, portal: string[]): Array<[string, string]> {
+    const keys = ['OTEL_EXPORTER_OTLP_ENDPOINT', 'QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT', 'QUARKUS_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'];
+    if (keys.some((key) => portal.includes(key))) return [];
+    if (keys.some((key) => values.has(key) && !/^\w+:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(values.get(key)!.trim()))) return [];
+    const identity = this.hot.config.replicaIdentityEndpoint;
+    const endpoint = identity ? new URL(identity).origin : `http://host.docker.internal:${new URL(this.hot.config.identityUrl).port || '80'}`;
+    return [
+      ['OTEL_EXPORTER_OTLP_ENDPOINT', endpoint],
+      ['OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf'],
+      ['QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT', endpoint],
+      ['QUARKUS_OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf'],
+      ['QUARKUS_OTEL_EXPORTER_OTLP_TRACES_PROTOCOL', 'http/protobuf'],
+      ['QUARKUS_OTEL_EXPORTER_OTLP_LOGS_PROTOCOL', 'http/protobuf'],
+      ...keys.slice(2).filter((key) => values.has(key)).map((key): [string, string] => [key, `${endpoint}/v1/traces`]),
+    ];
   }
 
   /** IDENTITY_ENDPOINT / IDENTITY_HEADER for the replicas, or nothing when Identity & Gateway is not reachable. */
