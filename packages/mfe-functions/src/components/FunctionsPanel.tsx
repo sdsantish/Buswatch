@@ -63,14 +63,14 @@ export function FunctionsPanel({
       <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <StatusDot status={status ? (running ? 'up' : 'down') : 'pending'} />
+            <StatusDot status={status ? (running ? (status.degraded ? 'pending' : 'up') : 'down') : 'pending'} />
             <h2 className="truncate text-sm font-semibold text-fg">{host.name}</h2>
             <span className="font-mono text-[11px] text-faint">{hostLabel(host)}</span>
           </div>
           <p className="mt-0.5 pl-3.5 font-mono text-[10px] text-faint">
             {status
               ? running
-                ? `${status.state ?? 'Running'} · runtime ${status.version ?? '?'} · ${status.latencyMs} ms`
+                ? status.degraded ?? `${status.state ?? 'Running'} · runtime ${status.version ?? '?'} · ${status.latencyMs} ms`
                 : `${status.status} · ${status.error ?? ''}`
               : 'Checking host…'}
           </p>

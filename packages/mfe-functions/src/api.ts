@@ -50,6 +50,8 @@ export interface HostStatus {
   latencyMs: number
   error?: string
   hint?: string
+  /** Set client-side: the last Running sample is shown while the host misses a few polls in a row. */
+  degraded?: string
 }
 
 export interface InvocationResult {

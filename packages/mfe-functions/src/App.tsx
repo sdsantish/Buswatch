@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   hotConfigApi,
   toast,
   useBreadcrumb,
   useRealtimeEvent,
+  useRealtimeStatus,
   useRemoteParams,
   useRoom,
   useStoredState,
@@ -12,7 +13,7 @@ import {
   type BuswatchRemoteProps,
 } from '@buswatch/shared-sdk'
 import { SettingsDialog } from '@buswatch/shared-sdk/ui'
-import { DEFAULT_HOSTS, HOSTS_KEY, LOCAL_PREFIX, functionsApi, localAppsApi, localHost, type FunctionHost, type FunctionsConfig, type LocalApp } from './api'
+import { DEFAULT_HOSTS, HOSTS_KEY, LOCAL_PREFIX, functionsApi, localAppsApi, localHost, type FunctionHost, type FunctionsConfig, type HostStatus, type LocalApp } from './api'
 import { LocalAppActions, LocalAppView, LocalAppsSection } from './components/LocalApps'
 import { FunctionsPanel } from './components/FunctionsPanel'
 import { HostsPanel } from './components/HostsPanel'
@@ -21,6 +22,8 @@ import './index.css'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
 const configApi = hotConfigApi<FunctionsConfig>('/api/functions')
+/** Consecutive failed polls a host that was Running may miss before the view shows it offline. */
+const STATUS_GRACE = 3
 
 function FunctionsModule(props: BuswatchRemoteProps) {
   const client = useQueryClient()
@@ -38,6 +41,14 @@ function FunctionsModule(props: BuswatchRemoteProps) {
   // Function Apps locales: el backend las compila, levanta y vigila; se presentan como hosts (id app:<id>).
   const appsQuery = useQuery({ queryKey: ['functions', 'apps'], queryFn: localAppsApi.list })
   const apps = appsQuery.data ?? []
+  // A backend restart stops the local apps and drops their state: after reconnecting, reload it so no
+  // app keeps showing a status the backend no longer has.
+  const connected = useRealtimeStatus()
+  const wasConnected = useRef(connected)
+  useEffect(() => {
+    if (connected && !wasConnected.current) void client.invalidateQueries({ queryKey: ['functions'] })
+    wasConnected.current = connected
+  }, [connected, client])
   useRealtimeEvent('functions:app', (event) => {
     const app = event.app as LocalApp
     client.setQueryData<LocalApp[]>(['functions', 'apps'], (current = []) =>
@@ -61,7 +72,35 @@ function FunctionsModule(props: BuswatchRemoteProps) {
       refetchInterval: pollMs,
     })),
   })
-  const statuses = Object.fromEntries(allHosts.map((host, index) => [host.id, statusQueries[index]?.data]))
+  // One missed poll (host busy, GC pause, restart) must not throw the user out of the function view: keep
+  // the last Running sample, flagged as degraded, until STATUS_GRACE polls in a row fail. A local app that
+  // the backend reports as stopped or crashed is authoritative and shows at once.
+  const stability = useRef(new Map<string, { at: number; misses: number; last?: HostStatus }>())
+  const statuses: Record<string, HostStatus | undefined> = Object.fromEntries(
+    allHosts.map((host, index) => {
+      const query = statusQueries[index]
+      const data = query?.data
+      if (!data) return [host.id, data]
+      const entry = stability.current.get(host.id) ?? { at: 0, misses: 0 }
+      if (query.dataUpdatedAt !== entry.at) {
+        entry.at = query.dataUpdatedAt
+        if (data.status === 'Running') Object.assign(entry, { misses: 0, last: data })
+        else entry.misses += 1
+        stability.current.set(host.id, entry)
+      }
+      const app = host.id.startsWith(LOCAL_PREFIX) ? apps.find((item) => `${LOCAL_PREFIX}${item.id}` === host.id) : undefined
+      const appDown = app !== undefined && app.status !== 'running'
+      if (data.status !== 'Running' && entry.last && entry.misses < STATUS_GRACE && !appDown) {
+        return [host.id, { ...entry.last, degraded: `Not answering (${entry.misses}/${STATUS_GRACE}): ${data.error ?? data.status}` }]
+      }
+      return [host.id, data]
+    }),
+  )
+  // The backend says a local app runs but its host stopped answering: reload the apps to resync.
+  const staleApps = apps.some((app) => app.status === 'running' && stability.current.get(`${LOCAL_PREFIX}${app.id}`)?.misses === STATUS_GRACE)
+  useEffect(() => {
+    if (staleApps) void client.invalidateQueries({ queryKey: ['functions', 'apps'] })
+  }, [staleApps, client])
   const selectedStatus = selectedHost ? statuses[selectedHost.id] : undefined
   const running = selectedStatus?.status === 'Running'
 
