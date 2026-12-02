@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Eraser, Pause, Play, ScrollText, Search } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Copy, Eraser, Maximize2, Minimize2, Pause, Play, ScrollText, Search } from 'lucide-react'
 import { copyText, getRealtime, useRealtimeStatus, uuid } from '@buswatch/shared-sdk'
 import { EmptyState, Highlight, cx } from '@buswatch/shared-sdk/ui'
 import type { Replica } from '../api'
@@ -19,6 +20,7 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState<(typeof LEVELS)[number] | null>(null)
   const [paused, setPaused] = useState(false)
+  const [full, setFull] = useState(false)
   const [ended, setEnded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const keyRef = useRef('')
@@ -54,7 +56,14 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
 
   useEffect(() => {
     if (!paused) boxRef.current?.scrollTo({ top: boxRef.current.scrollHeight })
-  }, [visible.length, paused])
+  }, [visible.length, paused, full])
+
+  useEffect(() => {
+    if (!full) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setFull(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [full])
 
   if (!replicas.length) {
     return (
@@ -64,8 +73,8 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
     )
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
+  const panel = (
+    <div className={cx('flex min-h-0 flex-1 flex-col', full && 'rounded-md border border-line-strong bg-surface shadow-2xl')} onMouseDown={full ? (event) => event.stopPropagation() : undefined}>
       <div className="space-y-2 border-b border-line p-3">
         <select className="input h-8 font-mono text-[11px]" value={current ?? ''} onChange={(event) => onReplica(event.target.value)} aria-label="Replica">
           {replicas.map((item) => (
@@ -93,9 +102,12 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
           <button className="icon-btn h-7 w-7" onClick={() => setLines([])} title="Clear" aria-label="Clear logs">
             <Eraser size={12} />
           </button>
+          <button className="icon-btn h-7 w-7" onClick={() => setFull((value) => !value)} title={full ? 'Exit full screen (Esc)' : 'Full screen (Esc to close)'} aria-label={full ? 'Exit full screen' : 'Open console full screen'}>
+            {full ? <Minimize2 size={12} /> : <Maximize2 size={11} />}
+          </button>
         </div>
       </div>
-      <div ref={boxRef} className="min-h-0 flex-1 overflow-auto bg-[#06080B] px-3 py-2 font-mono text-[11px] leading-[17px]">
+      <div ref={boxRef} className={cx('min-h-0 flex-1 overflow-auto bg-[#06080B] px-3 py-2 font-mono', full ? 'text-xs leading-[18px]' : 'text-[11px] leading-[17px]')}>
         {!connected && <p className="text-warn">Reconnecting to the WebSocket Hub…</p>}
         {error && <p className="text-[#FCA5A5]">{error}</p>}
         {visible.length === 0 && !error && connected && <p className="text-faint">{lines.length ? 'No lines match the filter.' : 'Waiting for output…'}</p>}
@@ -116,5 +128,19 @@ export function LiveLogs({ replicas, replica, onReplica }: { replicas: Replica[]
         {ended && <p className="mt-1 text-faint">{ended}</p>}
       </div>
     </div>
+  )
+
+  // Full screen keeps the same component (and its stream and lines): only where it renders changes.
+  if (!full) return panel
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 items-center justify-center text-[11px] text-faint">Console open in full screen.</div>
+      {createPortal(
+        <div className="fixed inset-0 z-50 flex animate-fade-in flex-col bg-black/70 p-6 backdrop-blur-[2px]" onMouseDown={() => setFull(false)}>
+          {panel}
+        </div>,
+        document.body,
+      )}
+    </>
   )
 }
