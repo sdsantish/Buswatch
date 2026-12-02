@@ -88,7 +88,7 @@ export function LocalAppsSection({ apps, selectedId, onSelect, onCreated }: { ap
         return (
           <div key={app.id} className={cx('group relative mb-0.5 rounded', active ? 'bg-act-soft text-fg' : 'text-muted hover:bg-raised hover:text-fg')}>
             {active && <span className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-act" />}
-            <div className="flex items-center gap-1 pr-1">
+            <div className="relative flex items-center">
               <button onClick={() => onSelect(hostId)} className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-1.5 text-left">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Pill tone={STATUS_TONE[app.status]}>{app.status}</Pill>
@@ -98,12 +98,13 @@ export function LocalAppsSection({ apps, selectedId, onSelect, onCreated }: { ap
                   :{app.port} · {RUNTIME_LABEL[app.runtime]}
                 </span>
               </button>
-              <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+              {/* Actions float over the row on hover/focus: hidden, they take no width from the name. */}
+              <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-1 rounded-r bg-gradient-to-l from-raised from-70% to-transparent pl-6 pr-1 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
                 <LocalAppActions app={app} compact />
+                <button className="icon-btn h-6 w-6" onClick={() => setToRemove(app)} title="Remove from Buswatch" aria-label={`Remove ${app.name}`}>
+                  <Trash2 size={11} />
+                </button>
               </span>
-              <button className="icon-btn h-6 w-6 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => setToRemove(app)} title="Remove from Buswatch" aria-label={`Remove ${app.name}`}>
-                <Trash2 size={11} />
-              </button>
             </div>
           </div>
         )
