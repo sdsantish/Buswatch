@@ -161,7 +161,7 @@ export class FunctionsAdminService {
           connection: str(trigger?.connection),
           path,
           container: path?.split('/')[0],
-          route: kind === 'HTTP' ? `/api/${str(trigger?.route) ?? item.name}` : undefined,
+          route: kind === 'HTTP' ? httpRoute(item.invoke_url_template, str(trigger?.route) ?? item.name) : undefined,
           methods: kind === 'HTTP' ? methods ?? ['GET', 'POST'] : undefined,
           authLevel: str(trigger?.authLevel),
         },
@@ -206,4 +206,18 @@ export class FunctionsAdminService {
       return { statusCode: 0, statusText: 'Network error', durationMs: Math.round(performance.now() - started), headers: {}, body: message, bodyKind: 'text', size: 0, error: message };
     }
   }
+}
+
+/**
+ * Path of an HTTP function as the host serves it. invoke_url_template already applies host.json's
+ * extensions.http.routePrefix ("api" by default, "" or another value when the app changes it); without
+ * it, the default prefix.
+ */
+export function httpRoute(invokeUrlTemplate: string | undefined, route: string): string {
+  if (invokeUrlTemplate) {
+    // Everything after the host: templates carry no query string, and '?' marks optional parameters ({id?}).
+    const match = /^[a-z]+:\/\/[^/]+(.*)$/i.exec(invokeUrlTemplate);
+    if (match) return match[1] || '/';
+  }
+  return `/api/${route.replace(/^\/+/, '')}`;
 }
