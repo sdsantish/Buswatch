@@ -622,9 +622,21 @@ export class ContainerAppsService implements OnModuleInit {
     const values = new Map<string, string>();
     // The project's env and secrets files are re-read on every deploy (secrets over env); the portal wins over both.
     if (template.source === 'project' && template.project) {
-      for (const file of [template.project.envFile, template.project.secretsFile]) {
-        if (!file) continue;
-        for (const [key, value] of parseEnvFile(await readFile(this.projectFile(template.project.path, file), 'utf8'))) values.set(key, value);
+      const { envFile, secretsFile } = template.project;
+      const env = envFile ? parseEnvFile(await readFile(this.projectFile(template.project.path, envFile), 'utf8')) : [];
+      const secrets = secretsFile ? parseEnvFile(await readFile(this.projectFile(template.project.path, secretsFile), 'utf8')) : [];
+      // As in Azure Container Apps, the .secrets file defines the app's secrets (alias=<Key Vault reference>)
+      // and the env file uses them with VAR=secretref:<alias>. An entry nobody references by alias is an
+      // environment variable itself (VAR=<Key Vault reference>), as before.
+      const aliases = new Map(secrets);
+      const referenced = new Set(env.map(([, value]) => secretRefAlias(value)).filter((alias): alias is string => Boolean(alias)));
+      for (const [key, value] of env) values.set(key, value);
+      for (const [key, value] of secrets) if (!referenced.has(key)) values.set(key, value);
+      for (const [key, value] of values) {
+        const alias = secretRefAlias(value);
+        if (!alias) continue;
+        // An alias missing from the .secrets file is read from Buswatch Key Vault by that name.
+        values.set(key, aliases.get(alias) ?? (await this.secret(alias, undefined, key)));
       }
     }
     // Managed identity like Azure Container Apps: IDENTITY_ENDPOINT / IDENTITY_HEADER (unless the app sets them).
@@ -737,4 +749,9 @@ function portFree(port: number): Promise<boolean> {
     server.once('error', () => resolve(false));
     server.listen(port, () => server.close(() => resolve(true)));
   });
+}
+
+/** "secretref:<alias>" (Azure Container Apps env var bound to an app secret), or undefined. */
+function secretRefAlias(value: string): string | undefined {
+  return /^secretref:\s*([A-Za-z0-9._-]+)\s*$/i.exec(value)?.[1];
 }
