@@ -153,6 +153,15 @@ export class LocalAppsService implements OnModuleInit, OnModuleDestroy {
     return this.runtime(id).logs;
   }
 
+  /** Empties the app's log buffer (the process keeps running) and the open tabs' views. */
+  clearLogs(id: string): void {
+    const app = this.find(id);
+    const runtime = this.runtime(id);
+    runtime.logs = [];
+    runtime.pending = [];
+    this.realtime.emit('functions', 'functions:log', { appId: app.id, lines: [], reset: true });
+  }
+
   private async save(): Promise<void> {
     await this.store.write(STORE_KEY, { apps: this.apps });
   }

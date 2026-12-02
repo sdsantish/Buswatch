@@ -122,4 +122,11 @@ export class FunctionsController {
   appLogs(@Param('id', ParseUUIDPipe) id: string) {
     return { lines: this.local.logs(id) };
   }
+
+  @Delete('apps/:id/logs')
+  @HttpCode(200)
+  clearAppLogs(@Param('id', ParseUUIDPipe) id: string) {
+    this.local.clearLogs(id);
+    return { ok: true };
+  }
 }

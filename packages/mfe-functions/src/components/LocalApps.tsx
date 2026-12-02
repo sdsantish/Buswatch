@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Braces, Copy, FolderOpen, Hammer, Play, Plus, RotateCcw, ScrollText, Search, Square, Trash2, X } from 'lucide-react'
+import { Braces, Copy, Eraser, FolderOpen, Hammer, Play, Plus, RotateCcw, ScrollText, Search, Square, Trash2, X } from 'lucide-react'
 import { copyText, formatRelative, toast, useNow } from '@buswatch/shared-sdk'
 import { ConfirmDialog, EmptyState, Highlight, Pill, cx } from '@buswatch/shared-sdk/ui'
 import { EnvDialog } from './EnvDialog'
@@ -257,6 +257,15 @@ export function LocalAppView({ app, lines, onShowFunctions }: { app: LocalApp; l
         </label>
         <button className="icon-btn h-7 w-7" onClick={() => void copyText(shown.join('\n'), `${shown.length} lines copied`)} aria-label="Copy logs" title="Copy logs">
           <Copy size={12} />
+        </button>
+        <button
+          className="icon-btn h-7 w-7"
+          disabled={lines.length === 0}
+          onClick={() => void localAppsApi.clearLogs(app.id).catch((error: Error) => toast.error('Could not clear the logs', { description: error.message }))}
+          aria-label="Clear logs"
+          title="Clear logs (the app keeps running)"
+        >
+          <Eraser size={12} />
         </button>
       </div>
       <div ref={box} className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[11px] leading-[1.45]">
