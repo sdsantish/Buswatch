@@ -1,5 +1,6 @@
 import { All, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req, Res } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { RequestTelemetryService } from '@buswatch/shared-backend';
 import type { Request, Response } from 'express';
 import { renderTemplate } from './matching.js';
 import { SandboxConfigService } from './sandbox.config.js';
@@ -22,11 +23,13 @@ export class MockController {
     private readonly state: SandboxStateService,
     private readonly log: SandboxLogService,
     private readonly hot: SandboxConfigService,
+    private readonly telemetry: RequestTelemetryService,
   ) {}
 
   @All(['', '*path'])
   async handle(@Req() req: Request, @Res() res: Response) {
     const started = performance.now();
+    const startedAt = Date.now();
     const url = new URL(req.originalUrl, 'http://sandbox.local');
     const [, , namespace = '', ...rest] = url.pathname.split('/');
     const path = `/${rest.join('/')}`;
@@ -47,6 +50,19 @@ export class MockController {
     const finish = (status: number, headers: Record<string, string>, payload: string, extra: Partial<TrafficEntry> = {}) => {
       Object.assign(entry, extra, { status, responseHeaders: headers, responseBody: payload || undefined, durationMs: Math.round(performance.now() - started) });
       this.log.add(entry);
+      // The mocked service's incoming request, in Telemetry under the integration's name.
+      this.telemetry.track({
+        roleName: integration ? `Mock · ${integration.name}` : `Mock · ${namespace || '(no namespace)'}`,
+        source: 'sandbox',
+        method: req.method,
+        path: req.originalUrl,
+        url: `${req.protocol}://${req.get('host') ?? 'localhost'}${req.originalUrl}`,
+        status,
+        startedAt,
+        durationMs: entry.durationMs,
+        headers: req.headers,
+        properties: { namespace, ...(entry.source ? { scenario: entry.source } : {}), ...(entry.error ? { error: entry.error } : {}) },
+      });
     };
 
     const { integration, match } = this.state.resolve(namespace, req.method, path);

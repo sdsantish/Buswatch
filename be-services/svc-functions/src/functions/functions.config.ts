@@ -49,6 +49,10 @@ export class FunctionsConfigDto {
   /** Key Vault (svc-vault) that resolves @Microsoft.KeyVault(...) references in the apps' settings. */
   @IsUrl({ require_tld: false, require_protocol: true })
   vaultUrl!: string;
+
+  /** Telemetry receiver: local Function Apps get an APPLICATIONINSIGHTS_CONNECTION_STRING pointing at <telemetryUrl>/ai/. */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  telemetryUrl!: string;
 }
 
 export type FunctionsConfig = InstanceType<typeof FunctionsConfigDto>;
@@ -69,6 +73,7 @@ export class FunctionsConfigService extends HotConfigService<FunctionsConfig> {
       logLines: Number(process.env.FUNCTIONS_LOG_LINES ?? 2000),
       identityUrl: process.env.FUNCTIONS_IDENTITY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
       vaultUrl: process.env.FUNCTIONS_VAULT_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
+      telemetryUrl: process.env.FUNCTIONS_TELEMETRY_URL || process.env.BUSWATCH_SELF_URL || 'http://127.0.0.1:4000',
     };
   }
 

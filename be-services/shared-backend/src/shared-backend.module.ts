@@ -3,6 +3,7 @@ import { DockerOrchestratorService } from './docker/docker-orchestrator.service.
 import { ConfigStore } from './hot-config/config-store.js';
 import { RealtimeHubGateway } from './realtime/realtime-hub.gateway.js';
 import { RealtimeService } from './realtime/realtime.service.js';
+import { RequestTelemetryService } from './telemetry/request-telemetry.service.js';
 
 /**
  * Infraestructura común a todos los servicios: WebSocket Hub, persistencia de configuración en
@@ -11,7 +12,7 @@ import { RealtimeService } from './realtime/realtime.service.js';
  */
 @Global()
 @Module({
-  providers: [RealtimeHubGateway, RealtimeService, ConfigStore, DockerOrchestratorService],
-  exports: [RealtimeService, ConfigStore, DockerOrchestratorService],
+  providers: [RealtimeHubGateway, RealtimeService, ConfigStore, DockerOrchestratorService, RequestTelemetryService],
+  exports: [RealtimeService, ConfigStore, DockerOrchestratorService, RequestTelemetryService],
 })
 export class SharedBackendModule {}

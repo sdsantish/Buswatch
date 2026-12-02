@@ -264,6 +264,12 @@ export class LocalAppsService implements OnModuleInit, OnModuleDestroy {
     const defaults: Record<string, string> = { AzureWebJobsStorage: 'UseDevelopmentStorage=true' };
     const worker = WORKER_RUNTIME[app.runtime];
     if (worker) defaults.FUNCTIONS_WORKER_RUNTIME = worker;
+    // Buswatch Telemetry, as Application Insights would be in Azure: the host reports every invocation
+    // (HTTP and Service Bus) as a request, and the Java agent adds traces and dependencies. A connection
+    // string in local.settings.json or the overrides wins.
+    const telemetry = this.hot.config.telemetryUrl.replace(/\/+$/, '');
+    defaults.APPLICATIONINSIGHTS_CONNECTION_STRING = `InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=${telemetry}/ai/;LiveEndpoint=${telemetry}/live/`;
+    if (app.runtime === 'java-maven') defaults.APPLICATIONINSIGHTS_ENABLE_AGENT = 'true';
     // Managed identity (local /msi/token) and trust in the local CA of the Storage RBAC proxy.
     const identity = await identityEnvironment(this.hot.config.identityUrl, app.runtime, { ...process.env, ...local.values, ...app.env });
     return {

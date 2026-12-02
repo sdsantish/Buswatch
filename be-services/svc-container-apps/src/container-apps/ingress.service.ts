@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { connect, type Socket } from 'node:net';
+import { RequestTelemetryService } from '@buswatch/shared-backend';
 
 interface Listener {
   port: number;
@@ -30,6 +31,8 @@ export interface IngressInfo {
 export class IngressService implements OnModuleDestroy {
   private readonly logger = new Logger(IngressService.name);
   private readonly listeners = new Map<string, Listener>();
+
+  constructor(private readonly telemetry: RequestTelemetryService) {}
 
   onModuleDestroy(): void {
     for (const name of [...this.listeners.keys()]) this.close(name);
@@ -84,6 +87,24 @@ export class IngressService implements OnModuleDestroy {
 
   private forward(app: string, listener: Listener, req: IncomingMessage, res: ServerResponse): void {
     listener.requests += 1;
+    // Every request through the ingress is reported to Telemetry as the app's incoming request.
+    const startedAt = Date.now();
+    const trace = this.telemetry.context(req.headers);
+    res.once('close', () =>
+      this.telemetry.track({
+        roleName: app,
+        source: 'container-apps',
+        method: req.method ?? 'GET',
+        path: req.url ?? '/',
+        url: `http://${req.headers.host ?? `localhost:${listener.port}`}${req.url ?? '/'}`,
+        status: res.headersSent ? res.statusCode : 0,
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        headers: req.headers,
+        trace,
+        properties: { ingress: `localhost:${listener.port}` },
+      }),
+    );
     const target = this.pick(listener);
     if (!target) {
       listener.errors += 1;
@@ -92,7 +113,7 @@ export class IngressService implements OnModuleDestroy {
       return;
     }
     const outgoing = httpRequest(
-      { host: target.host, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-proto': 'http' } },
+      { host: target.host, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-proto': 'http', traceparent: trace.traceparent } },
       (response) => {
         res.writeHead(response.statusCode ?? 502, response.statusMessage, response.headers);
         response.pipe(res);

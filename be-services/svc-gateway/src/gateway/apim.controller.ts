@@ -1,5 +1,6 @@
 import { All, Controller, Req, Res } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { RequestTelemetryService } from '@buswatch/shared-backend';
 import type { Request, Response } from 'express';
 import { EntraService } from './entra.service.js';
 import { GatewayConfigService } from './gateway.config.js';
@@ -37,11 +38,14 @@ export class ApimController {
     private readonly entra: EntraService,
     private readonly log: GatewayLogService,
     private readonly hot: GatewayConfigService,
+    private readonly telemetry: RequestTelemetryService,
   ) {}
 
   @All(['', '*path'])
   async proxy(@Req() req: Request, @Res() res: Response) {
     const started = performance.now();
+    const startedAt = Date.now();
+    const trace = this.telemetry.context(req.headers);
     const url = new URL(req.originalUrl, 'http://apim.local');
     const [, , prefix = '', ...rest] = url.pathname.split('/');
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
@@ -75,6 +79,20 @@ export class ApimController {
         res.status(status).setHeader('x-correlation-id', correlationId).json(payload);
       }
       this.log.addTraffic(entry);
+      // The gateway's incoming request, in Telemetry, correlated with the caller and the backend.
+      this.telemetry.track({
+        roleName: entry.apiName ? `APIM · ${entry.apiName}` : 'APIM',
+        source: 'apim',
+        method: req.method,
+        path: req.originalUrl,
+        url: `${req.protocol}://${req.get('host') ?? 'localhost'}${req.originalUrl}`,
+        status,
+        startedAt,
+        durationMs: entry.durationMs,
+        headers: req.headers,
+        trace,
+        properties: { policy, ...(detail ? { policyDetail: detail } : {}), ...(entry.targetUrl ? { targetUrl: entry.targetUrl } : {}), 'x-correlation-id': correlationId },
+      });
     };
 
     const api = this.state.apiByPrefix(prefix);
@@ -134,6 +152,8 @@ export class ApimController {
     forwarded['x-forwarded-host'] = req.get('host') ?? '';
     forwarded['x-forwarded-proto'] = req.protocol;
     forwarded['x-correlation-id'] = correlationId;
+    // W3C trace context: the backend continues this gateway request's operation, as behind Azure APIM.
+    forwarded.traceparent = trace.traceparent;
     // Valores de header en ASCII: Kestrel, Tomcat y otros rechazan bytes fuera de rango.
     if (consumers.length) forwarded['x-consumer-app'] = consumers.join(', ').replace(/[^ -~]/g, '?');
     for (const [key, value] of Object.entries(api.injectHeaders)) forwarded[key.toLowerCase()] = value;
