@@ -1,7 +1,14 @@
 import { apiFetch } from '@buswatch/shared-sdk'
 
 export const MOCK_METHODS = ['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
-export const WEBHOOK_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE', 'GET'] as const
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
+export const BODY_MODES = [
+  { id: 'none', label: 'None' },
+  { id: 'json', label: 'JSON' },
+  { id: 'text', label: 'Text' },
+  { id: 'xml', label: 'XML' },
+  { id: 'urlencoded', label: 'Form (urlencoded)' },
+] as const
 export const STATUS_CODES = [200, 201, 202, 204, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504]
 
 export interface Integration {
@@ -20,6 +27,13 @@ export interface Scenario {
   mode: 'respond' | 'close'
   headers: Record<string, string>
   body: string
+  /** Saved requests sent after the response; their templates see this request as {{request.*}}. */
+  callbacks?: Callback[]
+}
+
+export interface Callback {
+  requestId: string
+  delayMs: number
 }
 
 export interface MockEndpoint {
@@ -32,21 +46,49 @@ export interface MockEndpoint {
   createdAt: string
 }
 
-export interface WebhookTemplate {
+export interface KeyValue {
+  key: string
+  value: string
+  enabled: boolean
+  description?: string
+}
+
+export interface RequestAuth {
+  type: 'none' | 'bearer' | 'basic' | 'apikey'
+  token?: string
+  username?: string
+  password?: string
+  key?: string
+  value?: string
+  addTo?: 'header' | 'query'
+}
+
+export interface HttpRequest {
   id: string
   integrationId: string
   name: string
-  method: (typeof WEBHOOK_METHODS)[number]
+  method: (typeof HTTP_METHODS)[number]
   url: string
-  headers: Record<string, string>
-  body: string
+  params: KeyValue[]
+  headers: KeyValue[]
+  auth: RequestAuth
+  body: { mode: (typeof BODY_MODES)[number]['id']; raw: string; form: KeyValue[] }
+  settings: { timeoutMs?: number; followRedirects: boolean; verifyTls: boolean }
   createdAt: string
+}
+
+export interface Environment {
+  id: string
+  name: string
+  variables: KeyValue[]
 }
 
 export interface SandboxState {
   integrations: Integration[]
   endpoints: MockEndpoint[]
-  webhooks: WebhookTemplate[]
+  requests: HttpRequest[]
+  environments: Environment[]
+  activeEnvironmentId: string | null
 }
 
 export interface TrafficEntry {
@@ -62,7 +104,17 @@ export interface TrafficEntry {
   latencyMs?: number
   source?: string
   endpointId?: string
-  webhookId?: string
+  requestId?: string
+  environment?: string
+  unresolved?: string[]
+  curl?: string
+  statusText?: string
+  httpVersion?: string
+  firstByteMs?: number
+  sizeBytes?: number
+  truncated?: boolean
+  redirects?: string[]
+  remoteAddress?: string
   error?: string
   requestHeaders: Record<string, string>
   requestBody?: string
@@ -71,7 +123,8 @@ export interface TrafficEntry {
 }
 
 export type EndpointInput = Omit<MockEndpoint, 'id' | 'createdAt'>
-export type WebhookInput = Omit<WebhookTemplate, 'id' | 'createdAt'>
+export type RequestInput = Omit<HttpRequest, 'id' | 'createdAt'>
+export type EnvironmentInput = Omit<Environment, 'id'>
 
 const BASE = '/api/sandbox'
 const send = (method: string, payload?: unknown): RequestInit => ({ method, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) })
@@ -85,12 +138,17 @@ export const sandboxApi = {
   updateEndpoint: (id: string, input: EndpointInput) => apiFetch<SandboxState>(`${BASE}/endpoints/${id}`, send('PUT', input)),
   activate: (id: string, scenarioId: string) => apiFetch<SandboxState>(`${BASE}/endpoints/${id}/active`, send('PATCH', { scenarioId })),
   deleteEndpoint: (id: string) => apiFetch<SandboxState>(`${BASE}/endpoints/${id}`, send('DELETE')),
-  createWebhook: (input: WebhookInput) => apiFetch<SandboxState>(`${BASE}/webhooks`, send('POST', input)),
-  updateWebhook: (id: string, input: WebhookInput) => apiFetch<SandboxState>(`${BASE}/webhooks/${id}`, send('PUT', input)),
-  deleteWebhook: (id: string) => apiFetch<SandboxState>(`${BASE}/webhooks/${id}`, send('DELETE')),
+  createRequest: (input: RequestInput) => apiFetch<SandboxState>(`${BASE}/requests`, send('POST', input)),
+  updateRequest: (id: string, input: RequestInput) => apiFetch<SandboxState>(`${BASE}/requests/${id}`, send('PUT', input)),
+  deleteRequest: (id: string) => apiFetch<SandboxState>(`${BASE}/requests/${id}`, send('DELETE')),
+  createEnvironment: (input: EnvironmentInput) => apiFetch<SandboxState>(`${BASE}/environments`, send('POST', input)),
+  updateEnvironment: (id: string, input: EnvironmentInput) => apiFetch<SandboxState>(`${BASE}/environments/${id}`, send('PUT', input)),
+  deleteEnvironment: (id: string) => apiFetch<SandboxState>(`${BASE}/environments/${id}`, send('DELETE')),
+  activateEnvironment: (id: string | null) => apiFetch<SandboxState>(`${BASE}/environments-active`, send('PUT', { id })),
   logs: () => apiFetch<TrafficEntry[]>(`${BASE}/logs`),
   clearLogs: () => apiFetch<{ ok: boolean }>(`${BASE}/logs`, send('DELETE')),
-  dispatch: (input: { webhookId?: string; method: string; url: string; headers: Record<string, string>; body: string }) => apiFetch<TrafficEntry>(`${BASE}/dispatch`, send('POST', input)),
+  /** Sends the request as edited (saved or not); requestId links the exchange to the saved one. */
+  send: (request: RequestInput, requestId?: string, environmentId?: string) => apiFetch<TrafficEntry>(`${BASE}/send`, send('POST', { request, requestId, environmentId })),
 }
 
 export const STATE_KEY = 'buswatch.sandbox.state'
@@ -132,4 +190,50 @@ export function statusTone(status: number): 'ok' | 'warn' | 'danger' | 'neutral'
   if (status >= 400) return 'warn'
   if (status >= 200) return 'ok'
   return 'neutral'
+}
+
+export function newRequest(integrationId: string, name = 'New request'): RequestInput {
+  return {
+    integrationId,
+    name,
+    method: 'GET',
+    url: '{{baseUrl}}/',
+    params: [],
+    headers: [],
+    auth: { type: 'none' },
+    body: { mode: 'none', raw: '', form: [] },
+    settings: { followRedirects: true, verifyTls: true },
+  }
+}
+
+/** Query string of the URL as rows (raw, without decoding: values may hold {{variables}}). */
+export function urlParams(url: string): KeyValue[] {
+  const index = url.indexOf('?')
+  if (index < 0) return []
+  return url
+    .slice(index + 1)
+    .split('&')
+    .filter((part) => part !== '')
+    .map((part) => {
+      const eq = part.indexOf('=')
+      return { key: eq < 0 ? part : part.slice(0, eq), value: eq < 0 ? '' : part.slice(eq + 1), enabled: true }
+    })
+}
+
+/** URL with its query string rebuilt from the enabled rows. */
+export function withParams(url: string, params: KeyValue[]): string {
+  const base = url.split('?')[0]
+  const query = params.filter((row) => row.enabled && row.key).map((row) => (row.value === '' ? row.key : `${row.key}=${row.value}`)).join('&')
+  return query ? `${base}?${query}` : base
+}
+
+/** {{names}} used in a request that look like environment variables (not dynamic or request.* values). */
+export function variablesIn(text: string): string[] {
+  const names = new Set<string>()
+  for (const match of text.matchAll(/\{\{\s*([\w.+-]+)\s*\}\}/g)) {
+    const name = match[1]
+    if (['uuid', 'now', 'timestamp'].includes(name) || /^now[+-]\d+[smhd]$/.test(name) || name.startsWith('request.')) continue
+    names.add(name)
+  }
+  return [...names]
 }

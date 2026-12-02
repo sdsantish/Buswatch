@@ -44,7 +44,7 @@ export function TrafficPanel({
         <div className="flex rounded border border-line p-0.5" role="tablist">
           {(['all', 'inbound', 'outbound'] as const).map((item) => (
             <button key={item} role="tab" aria-selected={direction === item} onClick={() => onDirection(item)} className={cx('h-6 rounded-sm px-2 text-xs capitalize', direction === item ? 'bg-raised text-fg' : 'text-faint hover:text-fg')}>
-              {item === 'inbound' ? 'Inbound mocks' : item === 'outbound' ? 'Outbound webhooks' : 'All'}
+              {item === 'inbound' ? 'Inbound mocks' : item === 'outbound' ? 'Outbound requests' : 'All'}
             </button>
           ))}
         </div>
@@ -72,12 +72,12 @@ export function TrafficPanel({
         <span className="flex-1">route</span>
         <span className="w-[40px] shrink-0 text-right">code</span>
         <span className="w-[60px] shrink-0 text-right">time</span>
-        <span className="w-[120px] shrink-0">scenario / webhook</span>
+        <span className="w-[120px] shrink-0">scenario / request</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {rows.length === 0 ? (
           <EmptyState icon={<Activity size={18} />} title={entries.length ? 'Nothing matches the filters' : 'No traffic yet'}>
-            {entries.length ? '' : 'Call a /mock/… URL from a local service or send a webhook.'}
+            {entries.length ? '' : 'Call a /mock/… URL from a local service or send an HTTP request.'}
           </EmptyState>
         ) : (
           rows.map((entry) => (

@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { Copy, Folder, Plus, Search, Send, Trash2, X } from 'lucide-react'
+import { Copy, Folder, Plus, Search, Settings2, Trash2, X } from 'lucide-react'
 import { copyText, toast } from '@buswatch/shared-sdk'
 import { ConfirmDialog, Highlight, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
-import { newScenario, sandboxApi, statusTone, type Integration, type SandboxState } from '../api'
+import { newRequest, newScenario, sandboxApi, statusTone, type Integration, type SandboxState } from '../api'
+import { EnvironmentsDialog } from './EnvironmentsDialog'
 
-export type Selection = { kind: 'endpoint' | 'webhook'; id: string } | null
+export type Selection = { kind: 'endpoint' | 'request'; id: string } | null
+
+const METHOD_TINT: Record<string, string> = { GET: 'text-ok', POST: 'text-warn', PUT: 'text-[#93C5FD]', PATCH: 'text-[#C4B5FD]', DELETE: 'text-[#FCA5A5]' }
 
 export function CollectionsPanel({
   state,
@@ -22,6 +25,7 @@ export function CollectionsPanel({
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const [toDelete, setToDelete] = useState<Integration | null>(null)
+  const [environmentsOpen, setEnvironmentsOpen] = useState(false)
   const q = query.trim().toLowerCase()
 
   const run = async <T,>(task: () => Promise<SandboxState>, success?: string, after?: (next: SandboxState) => T) => {
@@ -48,13 +52,14 @@ export function CollectionsPanel({
     )
   }
 
-  const addWebhook = (integration: Integration) => {
+  const addRequest = (integration: Integration) => {
+    const existing = state?.requests.filter((request) => request.integrationId === integration.id).length ?? 0
     void run(
-      () => sandboxApi.createWebhook({ integrationId: integration.id, name: 'New webhook', method: 'POST', url: 'http://localhost:8080/api/webhooks/incoming', headers: { 'X-Event-Type': 'test.event' }, body: '{\n  "event": "test.event",\n  "id": "{{uuid}}"\n}' }),
-      `Webhook added to ${integration.name}`,
+      () => sandboxApi.createRequest(newRequest(integration.id, `New request ${existing + 1}`)),
+      `Request added to ${integration.name}`,
       (next) => {
-        const created = next.webhooks.filter((webhook) => webhook.integrationId === integration.id).at(-1)
-        if (created) onSelect({ kind: 'webhook', id: created.id })
+        const created = next.requests.filter((request) => request.integrationId === integration.id).at(-1)
+        if (created) onSelect({ kind: 'request', id: created.id })
       },
     )
   }
@@ -77,9 +82,28 @@ export function CollectionsPanel({
             onSubmit={(input) => void run(() => sandboxApi.createIntegration(input), `${input.name} created`, () => setCreating(false))}
           />
         )}
+        <div className="flex items-center gap-1">
+          <select
+            className="input h-7 min-w-0 flex-1 text-[11px]"
+            value={state?.activeEnvironmentId ?? ''}
+            onChange={(event) => void run(() => sandboxApi.activateEnvironment(event.target.value || null), event.target.value ? `${state?.environments.find((item) => item.id === event.target.value)?.name} is active` : 'No environment active')}
+            aria-label="Active environment"
+            title="Variables of the active environment apply to every request and callback"
+          >
+            <option value="">No environment</option>
+            {state?.environments.map((environment) => (
+              <option key={environment.id} value={environment.id}>
+                {environment.name}
+              </option>
+            ))}
+          </select>
+          <button className="icon-btn h-7 w-7" onClick={() => setEnvironmentsOpen(true)} title="Manage environments" aria-label="Manage environments" disabled={!state}>
+            <Settings2 size={13} />
+          </button>
+        </div>
         <div className="relative">
           <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ghost" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && setQuery('')} placeholder="Filter routes and webhooks" className="input pl-7" spellCheck={false} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && setQuery('')} placeholder="Filter mocks and requests" className="input pl-7" spellCheck={false} />
         </div>
       </div>
 
@@ -87,8 +111,8 @@ export function CollectionsPanel({
         {state?.integrations.length === 0 && <p className="px-2 text-[11px] text-faint">No integrations. Create one per external system you need to simulate.</p>}
         {state?.integrations.map((integration) => {
           const endpoints = state.endpoints.filter((endpoint) => endpoint.integrationId === integration.id && (!q || `${endpoint.method} ${endpoint.path} ${integration.namespace}`.toLowerCase().includes(q)))
-          const webhooks = state.webhooks.filter((webhook) => webhook.integrationId === integration.id && (!q || `${webhook.name} ${webhook.url}`.toLowerCase().includes(q)))
-          if (q && !endpoints.length && !webhooks.length && !integration.name.toLowerCase().includes(q)) return null
+          const requests = state.requests.filter((request) => request.integrationId === integration.id && (!q || `${request.name} ${request.method} ${request.url}`.toLowerCase().includes(q)))
+          if (q && !endpoints.length && !requests.length && !integration.name.toLowerCase().includes(q)) return null
           return (
             <section key={integration.id} className="mb-3">
               <div className="group flex items-center gap-1.5 px-1 py-1">
@@ -139,22 +163,22 @@ export function CollectionsPanel({
               })}
 
               <div className="flex items-center justify-between px-1 pt-2">
-                <span className="text-[10px] uppercase tracking-wide text-ghost">Outbound webhooks</span>
-                <button className="text-[10px] text-faint hover:text-fg" onClick={() => addWebhook(integration)}>+ webhook</button>
+                <span className="text-[10px] uppercase tracking-wide text-ghost">HTTP requests</span>
+                <button className="text-[10px] text-faint hover:text-fg" onClick={() => addRequest(integration)}>+ request</button>
               </div>
-              {webhooks.map((webhook) => {
-                const active = selection?.kind === 'webhook' && selection.id === webhook.id
+              {requests.map((request) => {
+                const active = selection?.kind === 'request' && selection.id === request.id
                 return (
                   <button
-                    key={webhook.id}
-                    onClick={() => onSelect({ kind: 'webhook', id: webhook.id })}
+                    key={request.id}
+                    onClick={() => onSelect({ kind: 'request', id: request.id })}
                     className={cx('flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1.5 text-left', active ? 'bg-act-soft' : 'hover:bg-raised')}
+                    title={`${request.method} ${request.url}`}
                   >
-                    <Send size={11} className="shrink-0 text-[#C4B5FD]" />
-                    <span className="min-w-0 flex-1 truncate text-[11px] text-fg" title={`${webhook.method} ${webhook.url}`}>
-                      <Highlight text={webhook.name} query={q} />
+                    <span className={cx('w-11 shrink-0 font-mono text-[10px] font-semibold', METHOD_TINT[request.method] ?? 'text-muted')}>{request.method}</span>
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-fg">
+                      <Highlight text={request.name} query={q} />
                     </span>
-                    <span className="font-mono text-[10px] text-faint">{webhook.method}</span>
                   </button>
                 )
               })}
@@ -174,8 +198,9 @@ export function CollectionsPanel({
           if (target) void run(() => sandboxApi.deleteIntegration(target.id), `${target.name} deleted`, () => onSelect(null))
         }}
       >
-        Delete <span className="text-fg">{toDelete?.name}</span> with its {state?.endpoints.filter((item) => item.integrationId === toDelete?.id).length ?? 0} endpoint(s) and {state?.webhooks.filter((item) => item.integrationId === toDelete?.id).length ?? 0} webhook(s)? Calls to /mock/{toDelete?.namespace}/… start returning 404.
+        Delete <span className="text-fg">{toDelete?.name}</span> with its {state?.endpoints.filter((item) => item.integrationId === toDelete?.id).length ?? 0} endpoint(s) and {state?.requests.filter((item) => item.integrationId === toDelete?.id).length ?? 0} request(s)? Calls to /mock/{toDelete?.namespace}/… start returning 404.
       </ConfirmDialog>
+      {environmentsOpen && state && <EnvironmentsDialog state={state} onChange={onChange} onClose={() => setEnvironmentsOpen(false)} />}
     </SidePanel>
   )
 }

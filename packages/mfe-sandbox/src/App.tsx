@@ -16,7 +16,8 @@ import { EmptyState, ErrorBanner, SettingsDialog, SidePanel } from '@buswatch/sh
 import { STATE_KEY, sandboxApi, type SandboxState, type TrafficEntry } from './api'
 import { CollectionsPanel, type Selection } from './components/CollectionsPanel'
 import { TrafficPanel, type Direction } from './components/TrafficPanel'
-import { EndpointEditor, ExchangeView, WebhookEditor } from './components/Workbench'
+import { RequestClient } from './components/RequestClient'
+import { EndpointEditor, ExchangeView } from './components/Workbench'
 import './index.css'
 
 export default function App(props: BuswatchRemoteProps) {
@@ -32,15 +33,17 @@ export default function App(props: BuswatchRemoteProps) {
   const [entry, setEntry] = useState<TrafficEntry | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  const selection: Selection = params.endpoint ? { kind: 'endpoint', id: params.endpoint } : params.webhook ? { kind: 'webhook', id: params.webhook } : null
+  // ?webhook= links from before requests replaced webhooks keep working (same ids).
+  const requestParam = params.request ?? params.webhook
+  const selection: Selection = params.endpoint ? { kind: 'endpoint', id: params.endpoint } : requestParam ? { kind: 'request', id: requestParam } : null
 
   useRoom('sandbox')
 
   const applyState = useCallback((next: SandboxState) => {
     setState(next)
     setError(null)
-    const { integrations, endpoints, webhooks } = next
-    writeStored(STATE_KEY, { integrations, endpoints, webhooks })
+    const { integrations, endpoints, requests, environments, activeEnvironmentId } = next
+    writeStored(STATE_KEY, { integrations, endpoints, requests, environments, activeEnvironmentId })
   }, [])
 
   const load = useCallback(() => {
@@ -84,7 +87,7 @@ export default function App(props: BuswatchRemoteProps) {
           .importState(imported)
           .then((next) => {
             applyState(next)
-            toast.success('Sandbox imported', { description: `${next.integrations.length} integrations · ${next.endpoints.length} endpoints · ${next.webhooks.length} webhooks` })
+            toast.success('Sandbox imported', { description: `${next.integrations.length} integrations · ${next.endpoints.length} endpoints · ${next.requests.length} requests · ${next.environments.length} environments` })
           })
           .catch((failure: unknown) => toast.error('Could not import the sandbox', { description: failure instanceof Error ? failure.message : String(failure) }))
       }),
@@ -97,14 +100,26 @@ export default function App(props: BuswatchRemoteProps) {
   }
 
   const endpoint = selection?.kind === 'endpoint' ? state?.endpoints.find((item) => item.id === selection.id) : undefined
-  const webhook = selection?.kind === 'webhook' ? state?.webhooks.find((item) => item.id === selection.id) : undefined
-  const integration = state?.integrations.find((item) => item.id === (endpoint ?? webhook)?.integrationId)
+  const request = selection?.kind === 'request' ? state?.requests.find((item) => item.id === selection.id) : undefined
+  const integration = state?.integrations.find((item) => item.id === (endpoint ?? request)?.integrationId)
 
-  useBreadcrumb('sandbox', [integration?.name, endpoint ? `${endpoint.method} ${endpoint.path}` : webhook?.name, entry ? `${entry.method} ${entry.url}` : undefined])
+  useBreadcrumb('sandbox', [integration?.name, endpoint ? `${endpoint.method} ${endpoint.path}` : request?.name, entry && !request ? `${entry.method} ${entry.url}` : undefined])
 
   return (
     <div className="flex h-full min-h-0 w-full">
       <CollectionsPanel state={state} mockBase={mockBase} selection={selection} onSelect={select} onChange={applyState} />
+      {request && state ? (
+        <RequestClient
+          key={request.id}
+          request={request}
+          state={state}
+          traffic={traffic}
+          onChange={applyState}
+          onDeleted={() => select(null)}
+          onDuplicated={(id) => select({ kind: 'request', id })}
+        />
+      ) : (
+        <>
       <TrafficPanel
         entries={traffic}
         integrations={state?.integrations ?? []}
@@ -125,7 +140,7 @@ export default function App(props: BuswatchRemoteProps) {
       />
       <SidePanel id="sandbox.main" side="right" defaultWidth={420} className="flex flex-col overflow-y-auto bg-surface">
         <div className="flex items-center justify-between border-b border-line px-3 py-2">
-          <span className="label">{entry ? 'Exchange' : endpoint ? 'Mock rules' : webhook ? 'Webhook' : 'Workbench'}</span>
+          <span className="label">{entry ? 'Exchange' : endpoint ? 'Mock rules' : 'Workbench'}</span>
           <button className="btn btn-ghost h-6 px-2 text-[11px]" onClick={() => setSettingsOpen(true)}>
             Settings
           </button>
@@ -138,15 +153,24 @@ export default function App(props: BuswatchRemoteProps) {
         {entry ? (
           <ExchangeView key={entry.id} entry={entry} />
         ) : endpoint && integration ? (
-          <EndpointEditor key={endpoint.id} endpoint={endpoint} namespace={integration.namespace} mockBase={mockBase} onChange={applyState} />
-        ) : webhook ? (
-          <WebhookEditor key={webhook.id} webhook={webhook} onChange={applyState} />
+          <EndpointEditor
+            key={endpoint.id}
+            endpoint={endpoint}
+            namespace={integration.namespace}
+            mockBase={mockBase}
+            requests={state?.requests ?? []}
+            integrations={state?.integrations ?? []}
+            onOpenRequest={(id) => select({ kind: 'request', id })}
+            onChange={applyState}
+          />
         ) : (
           <EmptyState icon={<FlaskConical size={18} />} title="Select something">
-            Pick a mock endpoint to edit its scenarios, a webhook to send it, or a traffic row to inspect the exchange.
+            Pick a mock endpoint to edit its scenarios and callbacks, an HTTP request to open the client, or a traffic row to inspect the exchange.
           </EmptyState>
         )}
       </SidePanel>
+        </>
+      )}
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -154,7 +178,7 @@ export default function App(props: BuswatchRemoteProps) {
         title="Sandbox settings"
         fields={{
           logLimit: { label: 'Traffic log size' },
-          dispatchTimeoutMs: { label: 'Webhook timeout (ms)' },
+          dispatchTimeoutMs: { label: 'Default request timeout (ms)', hint: 'For HTTP requests and callbacks without their own timeout.' },
           maxLatencyMs: { label: 'Max simulated latency (ms)', hint: 'Caps the latency of every scenario.' },
         }}
       />

@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Braces, Check, Copy, CopyPlus, Plus, Save, Send, Trash2 } from 'lucide-react'
+import { Braces, Check, Copy, CopyPlus, Plus, Save, Trash2, Webhook } from 'lucide-react'
 import { copyText, formatBytes, formatDateTime, toast } from '@buswatch/shared-sdk'
 import { ConfirmDialog, Pill, cx } from '@buswatch/shared-sdk/ui'
 import {
   MOCK_METHODS,
   STATUS_CODES,
-  WEBHOOK_METHODS,
   formatJson,
   headersToText,
   newScenario,
@@ -15,8 +14,9 @@ import {
   type MockEndpoint,
   type SandboxState,
   type Scenario,
+  type HttpRequest,
+  type Integration,
   type TrafficEntry,
-  type WebhookTemplate,
 } from '../api'
 
 function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
@@ -52,7 +52,24 @@ function BodyEditor({ value, onChange, label }: { value: string; onChange: (valu
   )
 }
 
-export function EndpointEditor({ endpoint, namespace, mockBase, onChange }: { endpoint: MockEndpoint; namespace: string; mockBase: string; onChange: (next: SandboxState) => void }) {
+export function EndpointEditor({
+  endpoint,
+  namespace,
+  mockBase,
+  requests,
+  integrations,
+  onOpenRequest,
+  onChange,
+}: {
+  endpoint: MockEndpoint
+  namespace: string
+  mockBase: string
+  /** Saved requests a scenario can fire as callbacks. */
+  requests: HttpRequest[]
+  integrations: Integration[]
+  onOpenRequest: (id: string) => void
+  onChange: (next: SandboxState) => void
+}) {
   const [draft, setDraft] = useState(endpoint)
   const [scenarioId, setScenarioId] = useState(endpoint.activeScenarioId)
   const [headersText, setHeadersText] = useState('')
@@ -197,6 +214,13 @@ export function EndpointEditor({ endpoint, namespace, mockBase, onChange }: { en
           />
           {parsed.error && <p className="text-[11px] text-[#FCA5A5]">{parsed.error}</p>}
           {scenario.mode === 'respond' && <BodyEditor value={scenario.body} onChange={(body) => updateScenario({ body })} label="Response body" />}
+          <Callbacks
+            callbacks={scenario.callbacks ?? []}
+            requests={requests}
+            integrations={integrations}
+            onOpenRequest={onOpenRequest}
+            onChange={(callbacks) => updateScenario({ callbacks: callbacks.length ? callbacks : undefined })}
+          />
           <button className="btn btn-primary w-full justify-center" onClick={() => void save()} disabled={busy || !dirty || Boolean(parsed.error) || Boolean(pathError)} title="Ctrl+S">
             <Save size={12} /> {dirty ? 'Save endpoint' : 'Saved'}
           </button>
@@ -222,104 +246,84 @@ export function EndpointEditor({ endpoint, namespace, mockBase, onChange }: { en
   )
 }
 
-export function WebhookEditor({ webhook, onChange }: { webhook: WebhookTemplate; onChange: (next: SandboxState) => void }) {
-  const [draft, setDraft] = useState(webhook)
-  const [headersText, setHeadersText] = useState(headersToText(webhook.headers))
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<TrafficEntry | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  useEffect(() => {
-    setDraft(webhook)
-    setHeadersText(headersToText(webhook.headers))
-  }, [webhook])
-  useEffect(() => setResult(null), [webhook.id])
-
-  const parsed = textToHeaders(headersText)
-  const urlError = /^https?:\/\/\S+$/.test(draft.url) ? null : 'URL must be http(s)'
-  const dirty = JSON.stringify({ ...draft, headers: parsed.headers }) !== JSON.stringify(webhook)
-  const input = () => {
-    const { id: _id, createdAt: _createdAt, ...rest } = { ...draft, headers: parsed.headers }
-    return rest
-  }
-
-  const save = async () => {
-    setBusy(true)
-    try {
-      onChange(await sandboxApi.updateWebhook(webhook.id, input()))
-      toast.success(`${draft.name} saved`)
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const sendNow = async () => {
-    setBusy(true)
-    try {
-      const entry = await sandboxApi.dispatch({ webhookId: webhook.id, method: draft.method, url: draft.url, headers: parsed.headers, body: draft.body })
-      setResult(entry)
-      if (entry.error) toast.error(`${draft.name} failed`, { description: entry.error })
-      else toast.success(`${draft.name} → ${entry.status}`, { description: `${entry.durationMs} ms` })
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const blocked = Boolean(parsed.error) || Boolean(urlError) || busy
-
+/** Requests a scenario sends after answering, e.g. a provider notifying the caller's webhooks. */
+function Callbacks({
+  callbacks,
+  requests,
+  integrations,
+  onOpenRequest,
+  onChange,
+}: {
+  callbacks: Array<{ requestId: string; delayMs: number }>
+  requests: HttpRequest[]
+  integrations: Integration[]
+  onOpenRequest: (id: string) => void
+  onChange: (callbacks: Array<{ requestId: string; delayMs: number }>) => void
+}) {
+  const update = (index: number, patch: Partial<{ requestId: string; delayMs: number }>) => onChange(callbacks.map((item, position) => (position === index ? { ...item, ...patch } : item)))
   return (
-    <div>
-      <Section
-        title="Outbound webhook"
-        action={
-          <button className="icon-btn h-6 w-6" onClick={() => setConfirmDelete(true)} aria-label="Delete webhook">
-            <Trash2 size={12} />
-          </button>
-        }
-      >
-        <div className="space-y-2">
-          <input className="input" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} aria-label="Webhook name" />
-          <div className="flex gap-1.5">
-            <select className="input w-[90px] font-mono" value={draft.method} onChange={(event) => setDraft({ ...draft, method: event.target.value as WebhookTemplate['method'] })} aria-label="Method">
-              {WEBHOOK_METHODS.map((method) => <option key={method}>{method}</option>)}
-            </select>
-            <input className="input flex-1 font-mono" value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} placeholder="http://localhost:8080/api/webhooks/incoming" spellCheck={false} aria-label="Target URL" />
-          </div>
-          {urlError && <p className="text-[11px] text-[#FCA5A5]">{urlError}</p>}
-          <textarea className="input h-[64px] resize-y py-1.5 font-mono text-[11px]" value={headersText} onChange={(event) => setHeadersText(event.target.value)} placeholder={'Headers\nX-Signature: …'} spellCheck={false} aria-label="Headers" />
-          {parsed.error && <p className="text-[11px] text-[#FCA5A5]">{parsed.error}</p>}
-          {draft.method !== 'GET' && <BodyEditor value={draft.body} onChange={(body) => setDraft({ ...draft, body })} label="Payload" />}
-          <div className="flex gap-1.5">
-            <button className="btn btn-primary flex-1 justify-center" onClick={() => void sendNow()} disabled={blocked}>
-              <Send size={12} className={cx(busy && 'animate-pulse')} /> Send webhook
-            </button>
-            <button className="btn" onClick={() => void save()} disabled={blocked || !dirty}>
-              <Save size={12} /> {dirty ? 'Save' : 'Saved'}
-            </button>
-          </div>
-          <p className="text-[10px] text-ghost">Sent from the backend (no CORS). {'{{uuid}}'}, {'{{now}}'}, {'{{now+5m}}'} and {'{{timestamp}}'} are rendered on every send.</p>
+    <div className="rounded border border-line p-2">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-[11px] text-muted">
+          <Webhook size={11} /> Callbacks after the response
+        </span>
+        <button
+          className="text-[10px] text-faint hover:text-fg disabled:opacity-40"
+          disabled={!requests.length}
+          title={requests.length ? 'Fire a saved request after this scenario answers' : 'Create an HTTP request first (+ request in the left panel)'}
+          onClick={() => onChange([...callbacks, { requestId: requests[0].id, delayMs: 500 }])}
+        >
+          + callback
+        </button>
+      </div>
+      {callbacks.length === 0 ? (
+        <p className="text-[10px] leading-4 text-ghost">
+          None. A callback sends one of the saved HTTP requests after this scenario answers, as a provider calling back (e.g. Minka notifying the listeners). Its templates see the mocked request: {'{{request.body.id}}'}, {'{{request.headers.x}}'}…
+        </p>
+      ) : (
+        <div className="space-y-1">
+          {callbacks.map((callback, index) => {
+            const missing = !requests.some((item) => item.id === callback.requestId)
+            return (
+              <div key={index} className="flex items-center gap-1">
+                <select className={cx('input h-7 min-w-0 flex-1 text-[11px]', missing && 'text-[#FCA5A5]')} value={callback.requestId} onChange={(event) => update(index, { requestId: event.target.value })} aria-label="Request to send">
+                  {missing && <option value={callback.requestId}>(deleted request)</option>}
+                  {integrations.map((integration) => {
+                    const own = requests.filter((item) => item.integrationId === integration.id)
+                    return own.length ? (
+                      <optgroup key={integration.id} label={integration.name}>
+                        {own.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.method} · {item.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null
+                  })}
+                </select>
+                <input
+                  className="input h-7 w-[78px] font-mono text-[11px]"
+                  type="number"
+                  min={0}
+                  max={300000}
+                  step={100}
+                  value={callback.delayMs}
+                  onChange={(event) => update(index, { delayMs: Math.max(0, Math.min(300_000, Number(event.target.value) || 0)) })}
+                  title="Delay after the response (ms)"
+                  aria-label="Delay (ms)"
+                />
+                <button className="btn btn-ghost h-7 px-1.5 text-[10px]" onClick={() => onOpenRequest(callback.requestId)} disabled={missing} title="Open the request">
+                  open
+                </button>
+                <button className="icon-btn h-7 w-7" onClick={() => onChange(callbacks.filter((_, position) => position !== index))} aria-label="Remove callback">
+                  <Trash2 size={11} />
+                </button>
+              </div>
+            )
+          })}
+          <p className="text-[10px] text-ghost">Delay in ms after the response. Each send shows up in Traffic as outbound, with the active environment's variables.</p>
         </div>
-      </Section>
-      {result && <ExchangeView entry={result} />}
-      <ConfirmDialog
-        open={confirmDelete}
-        title="Delete webhook"
-        confirmLabel="Delete"
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => {
-          setConfirmDelete(false)
-          sandboxApi
-            .deleteWebhook(webhook.id)
-            .then((next) => (onChange(next), toast.success(`${webhook.name} deleted`)))
-            .catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : String(failure)))
-        }}
-      >
-        Delete the webhook template <span className="text-fg">{webhook.name}</span>?
-      </ConfirmDialog>
+      )}
     </div>
   )
 }
