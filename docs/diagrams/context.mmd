@@ -1,0 +1,25 @@
+flowchart LR
+    DEV(["Developer<br/>browser"])
+    APPS(["Your local services<br/>Functions · listeners · managers · Insomnia"])
+
+    subgraph BW["Buswatch (azure-local)"]
+        UI["Console<br/>shell + 10 modules"]
+        BE["Backend<br/>api-gateway :4000"]
+    end
+
+    subgraph EMU["Docker Engine (Windows or WSL)"]
+        SB[["Service Bus emulator<br/>+ SQL Server"]]
+        AZ[("Azurite")]
+        DB[("PostgreSQL · SQL Server · MySQL")]
+        ACA["Container Apps replicas"]
+    end
+
+    DEV -->|HTTP :5173| UI
+    UI -->|"/api · Socket.IO"| BE
+    BE -->|AMQP · management| SB
+    BE -->|Blob REST| AZ
+    BE -->|SQL| DB
+    BE -->|Docker API or CLI| ACA
+    APPS -->|AMQP :5672| SB
+    APPS -->|Blob / Queue| AZ
+    APPS -->|"Entra · APIM · Key Vault · App Config · telemetry · mocks"| BE

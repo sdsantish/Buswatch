@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Telemetry ingestion and sender attribution",
+    "locale": "en",
+    "viewBox": [
+      960,
+      480
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "wiring",
+        "label": "Wiring",
+        "focus": [
+          "buswatch",
+          "app"
+        ],
+        "note": "Buswatch gives each app it runs its own ingestion route."
+      },
+      {
+        "id": "ingest",
+        "label": "Ingest",
+        "focus": [
+          "app",
+          "receiver",
+          "buffer"
+        ],
+        "note": "Application Insights envelopes or OTLP spans and logs become telemetry items."
+      },
+      {
+        "id": "view",
+        "label": "Live view",
+        "focus": [
+          "buffer",
+          "hub",
+          "ui"
+        ],
+        "note": "Items are pushed to the Telemetry module grouped by sender."
+      }
+    ]
+  },
+  "participants": [
+    {
+      "id": "buswatch",
+      "type": "backend",
+      "label": "App launcher",
+      "sublabel": "Functions · Container Apps"
+    },
+    {
+      "id": "app",
+      "type": "external",
+      "label": "Your app",
+      "sublabel": "AI agent or OTel SDK"
+    },
+    {
+      "id": "receiver",
+      "type": "backend",
+      "label": "Receiver",
+      "sublabel": "/ai · /otlp routes"
+    },
+    {
+      "id": "buffer",
+      "type": "database",
+      "label": "Buffer",
+      "sublabel": "circular, in memory"
+    },
+    {
+      "id": "hub",
+      "type": "messagebus",
+      "label": "WebSocket Hub",
+      "sublabel": "room telemetry"
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Telemetry UI",
+      "sublabel": "live stream"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 180,
+      "label": "Wiring"
+    },
+    {
+      "from": 190,
+      "to": 305,
+      "label": "Ingest"
+    },
+    {
+      "from": 315,
+      "to": 370,
+      "label": "Live view"
+    }
+  ],
+  "messages": [
+    {
+      "id": "env",
+      "from": "buswatch",
+      "to": "app",
+      "y": 160,
+      "label": "endpoint …/app/<name>",
+      "variant": "emphasis"
+    },
+    {
+      "id": "send-ai",
+      "from": "app",
+      "to": "receiver",
+      "y": 200,
+      "label": "POST v2.1/track (gzip)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "send-otlp",
+      "from": "app",
+      "to": "receiver",
+      "y": 230,
+      "label": "POST v1/traces · v1/logs",
+      "variant": "default"
+    },
+    {
+      "id": "store",
+      "from": "receiver",
+      "to": "buffer",
+      "y": 265,
+      "label": "items + sender",
+      "variant": "default"
+    },
+    {
+      "id": "ack",
+      "from": "receiver",
+      "to": "app",
+      "y": 295,
+      "label": "200 itemsAccepted",
+      "variant": "return"
+    },
+    {
+      "id": "push",
+      "from": "buffer",
+      "to": "hub",
+      "y": 330,
+      "label": "telemetry:items",
+      "variant": "dashed"
+    },
+    {
+      "id": "deliver",
+      "from": "hub",
+      "to": "ui",
+      "y": 360,
+      "label": "group by sender / op",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "receiver",
+      "from": 195,
+      "to": 301,
+      "type": "backend"
+    },
+    {
+      "participant": "buffer",
+      "from": 260,
+      "to": 336,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Sender",
+      "items": [
+        "Per-app route, else SDK role name",
+        "Else anonymous (unknown_service:* included)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Formats",
+      "items": [
+        "AI envelopes: JSON, NDJSON, gzip, deflate",
+        "OTLP/HTTP protobuf or JSON"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Known gap",
+      "items": [
+        "LiveEndpoint /live/ has no handler yet (404)"
+      ]
+    }
+  ]
+}

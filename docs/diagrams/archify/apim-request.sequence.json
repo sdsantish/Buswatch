@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "APIM call with a local Entra ID token",
+    "locale": "en",
+    "viewBox": [
+      960,
+      490
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "token",
+        "label": "Get the token",
+        "focus": [
+          "app",
+          "entra"
+        ],
+        "note": "client_credentials against the local tenant returns an RS256 JWT."
+      },
+      {
+        "id": "policies",
+        "label": "Policies",
+        "focus": [
+          "app",
+          "apim",
+          "entra"
+        ],
+        "note": "Subscription key first, then signature, exp, aud and scopes or roles."
+      },
+      {
+        "id": "forward",
+        "label": "Forward and record",
+        "focus": [
+          "apim",
+          "target",
+          "telemetry"
+        ],
+        "note": "The backend continues the trace; the exchange goes to the traffic log and Telemetry."
+      }
+    ]
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "external",
+      "label": "Client app",
+      "sublabel": "service or Insomnia"
+    },
+    {
+      "id": "entra",
+      "type": "security",
+      "label": "Entra ID (local)",
+      "sublabel": "/entra/{tenant}"
+    },
+    {
+      "id": "apim",
+      "type": "backend",
+      "label": "APIM proxy",
+      "sublabel": "/apim/{prefix}"
+    },
+    {
+      "id": "target",
+      "type": "external",
+      "label": "Backend API",
+      "sublabel": "targetUrl"
+    },
+    {
+      "id": "telemetry",
+      "type": "messagebus",
+      "label": "Evidence",
+      "sublabel": "traffic log · Telemetry"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 202,
+      "label": "Token"
+    },
+    {
+      "from": 213,
+      "to": 295,
+      "label": "Policies"
+    },
+    {
+      "from": 305,
+      "to": 410,
+      "label": "Forward + record"
+    }
+  ],
+  "messages": [
+    {
+      "id": "token-request",
+      "from": "app",
+      "to": "entra",
+      "y": 160,
+      "label": "POST oauth2/v2.0/token",
+      "variant": "security"
+    },
+    {
+      "id": "token-issued",
+      "from": "entra",
+      "to": "app",
+      "y": 190,
+      "label": "RS256 access token",
+      "variant": "return"
+    },
+    {
+      "id": "call-apim",
+      "from": "app",
+      "to": "apim",
+      "y": 220,
+      "label": "subscription key + Bearer",
+      "variant": "emphasis"
+    },
+    {
+      "id": "verify",
+      "from": "apim",
+      "to": "entra",
+      "y": 250,
+      "label": "verify sig, exp, aud",
+      "variant": "security"
+    },
+    {
+      "id": "claims",
+      "from": "entra",
+      "to": "apim",
+      "y": 280,
+      "label": "scp / roles",
+      "variant": "return"
+    },
+    {
+      "id": "forward",
+      "from": "apim",
+      "to": "target",
+      "y": 310,
+      "label": "traceparent + headers",
+      "variant": "emphasis"
+    },
+    {
+      "id": "upstream",
+      "from": "target",
+      "to": "apim",
+      "y": 340,
+      "label": "response",
+      "variant": "return"
+    },
+    {
+      "id": "track",
+      "from": "apim",
+      "to": "telemetry",
+      "y": 370,
+      "label": "log + track request",
+      "variant": "dashed"
+    },
+    {
+      "id": "reply",
+      "from": "apim",
+      "to": "app",
+      "y": 400,
+      "label": "status + x-correlation-id",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "entra",
+      "from": 155,
+      "to": 196,
+      "type": "security"
+    },
+    {
+      "participant": "apim",
+      "from": 215,
+      "to": 406,
+      "type": "backend"
+    },
+    {
+      "participant": "target",
+      "from": 305,
+      "to": 346,
+      "type": "external"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Policies in order",
+      "items": [
+        "401: missing or invalid key or JWT",
+        "403: a required scope or role is missing"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Forwarding",
+      "items": [
+        "Key header removed; configured headers injected",
+        "traceparent keeps one operation across hops"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Evidence",
+      "items": [
+        "Gateway traffic log (gateway:traffic)",
+        "Telemetry request as APIM · <api name>"
+      ]
+    }
+  ]
+}

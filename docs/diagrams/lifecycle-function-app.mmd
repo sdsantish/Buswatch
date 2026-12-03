@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> stopped : registered
+    stopped --> building : Start with build
+    stopped --> starting : Start
+    building --> starting : build ok
+    building --> crashed : Maven / npm failed
+    starting --> running : /admin/host/status answers
+    starting --> starting : still waiting (startTimeoutMs warning)
+    running --> crashed : process exits (non-zero)
+    running --> stopped : Stop · backend restart
+    starting --> stopped : Stop
+    crashed --> starting : Start / Restart
+    stopped --> [*] : removed

@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant APP as Client app
+    participant ENT as Entra ID (local) /entra/{tenant}
+    participant APIM as APIM proxy /apim/{prefix}
+    participant BE as Backend API (targetUrl)
+    participant LOG as Traffic log + Hub
+    participant TEL as Telemetry
+
+    APP->>ENT: POST oauth2/v2.0/token (client_credentials)
+    ENT-->>APP: RS256 access token (roles, scp, aud)
+    APP->>APIM: request + Ocp-Apim-Subscription-Key + Authorization: Bearer
+    APIM->>APIM: API by prefix
+    alt No API at the prefix
+        APIM-->>APP: 404 Resource not found
+    else Subscription required and key missing, unknown or revoked
+        APIM-->>APP: 401 subscription key
+    else JWT missing, bad signature, expired or wrong audience
+        APIM->>ENT: verify against the local JWKS
+        APIM-->>APP: 401 Unauthorized
+    else Required scope or role missing
+        APIM-->>APP: 403 Forbidden
+    else Policies pass
+        APIM->>APIM: drop key header and removeHeaders, add injectHeaders, x-consumer-app, x-correlation-id, traceparent
+        APIM->>BE: forward (proxyTimeoutMs)
+        BE-->>APIM: response
+        APIM-->>APP: response + x-correlation-id
+    end
+    APIM->>LOG: gateway:traffic (policy outcome, headers, bodies)
+    APIM->>TEL: request item "APIM · #lt;api#gt;"

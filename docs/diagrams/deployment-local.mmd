@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph HOST["Developer machine"]
+        BROWSER(["Browser"])
+        subgraph NODE["Node (pnpm dev) or containers buswatch-backend / buswatch-web"]
+            WEB["Shell (Vite) :5173<br/>proxy /api · /socket.io"]
+            API["api-gateway :4000<br/>+ :10100 :10101 :10102 :10443<br/>+ ingress :18080–18099"]
+        end
+        DATA[(".buswatch-data")]
+    end
+
+    subgraph DOCKER["Docker · network buswatch-net"]
+        AZ[("buswatch-azurite<br/>:10000 :10001 :10002")]
+        MSSQL[("buswatch-mssql :1433")]
+        SB[["buswatch-servicebus<br/>:5672 :5300"]]
+        PG[("buswatch-postgres :5432")]
+        MY[("buswatch-mysql :3306<br/>(optional)")]
+        ACA["buswatch-aca-#lt;env#gt; networks<br/>Container Apps replicas"]
+    end
+
+    BROWSER --> WEB --> API
+    API --> DATA
+    API --> AZ
+    API --> SB
+    SB --> MSSQL
+    API --> PG
+    API --> MY
+    API --> ACA

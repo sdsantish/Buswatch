@@ -1,0 +1,18 @@
+flowchart LR
+    FN["svc-functions"]
+    ACA["svc-container-apps"]
+    ST["svc-storage<br/>RBAC proxy"]
+    GW["svc-gateway<br/>Entra · APIM · MSI"]
+    KV["svc-vault"]
+    TEL["svc-telemetry"]
+    ANY["svc-gateway · svc-sandbox · svc-container-apps ingress"]
+
+    FN -->|Key Vault references| KV
+    ACA -->|secretref · Key Vault references| KV
+    FN -->|identity endpoint + header| GW
+    ACA -->|IDENTITY_ENDPOINT| GW
+    ST -->|rbac/grants · JWKS| GW
+    KV -->|"grants · JWKS (HTTPS Key Vault)"| GW
+    FN -.->|apps send to /ai/app/#lt;name#gt;| TEL
+    ACA -.->|apps send to /otlp/app/#lt;name#gt;| TEL
+    ANY -.->|request telemetry| TEL

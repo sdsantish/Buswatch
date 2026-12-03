@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    actor DEV as Developer
+    participant UI as Service Bus module
+    participant API as svc-service-bus
+    participant POOL as AMQP link pool
+    participant EMU as Service Bus emulator
+
+    DEV->>UI: open subscription → Dead-letter tab
+    UI->>API: POST /messages/peek {topic, subscription, subQueue: deadLetter}
+    API->>POOL: withPeekReceiver
+    POOL->>EMU: peekMessages(from sequence 0, pages)
+    EMU-->>API: messages + DeadLetterReason / ErrorDescription
+    API-->>UI: newest first (total, capped)
+    DEV->>UI: Resubmit message #42
+    UI->>API: POST /messages/send (same body, properties, new MessageId)
+    API->>POOL: withSender(entity)
+    POOL->>EMU: sendMessages
+    Note over EMU: Sent to the topic: every subscription whose filter matches gets a copy
+    UI->>API: POST /messages/delete {subQueue: deadLetter, sequenceNumber: 42}
+    API->>EMU: receive (peekLock) and scan for #42
+    EMU-->>API: message #42
+    API->>EMU: complete(#42), abandon the others
+    API-->>UI: deleted, scanned
+    UI-->>DEV: Resubmitted and removed from DLQ

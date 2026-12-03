@@ -1,0 +1,11 @@
+flowchart LR
+    BROWSER(["Browser"]) --> EDGE["buswatch-edge (nginx) :8080"]
+    APPS(["Your services"]) --> EDGE
+
+    EDGE -->|"/"| SHELL["buswatch-shell<br/>federated"]
+    EDGE -->|"/remotes/#lt;id#gt;/"| MFE["buswatch-mfe-#lt;id#gt; × 10<br/>remoteEntry.js"]
+    EDGE -->|"/api/#lt;id#gt;/"| SVC["buswatch-svc-#lt;id#gt; × 10<br/>same image, BUSWATCH_APP"]
+    EDGE -->|"/v2 /ai /v1 /otlp /live /entra /apim /kv /appconfig /mock"| SVC
+    EDGE -->|"/socket.io"| SVC
+    SVC <-->|Socket.IO Redis adapter| REDIS[("buswatch-redis")]
+    SVC --> EMU[["Emulators<br/>Azurite · Service Bus · PostgreSQL"]]

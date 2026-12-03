@@ -1,0 +1,14 @@
+stateDiagram-v2
+    state "ready · active" as active
+    state "ready · not active" as standby
+    [*] --> provisioning : new revision (deploy or edit)
+    provisioning --> active : image · network · replicas running
+    provisioning --> failed : build, run or secret error
+    provisioning --> failed : interrupted by a backend restart
+    active --> active : scale 0..N · restart
+    active --> standby : another revision becomes active (its replicas are removed)
+    standby --> provisioning : activate (rollback)
+    failed --> [*]
+    note right of failed
+        The previous active revision keeps serving
+    end note

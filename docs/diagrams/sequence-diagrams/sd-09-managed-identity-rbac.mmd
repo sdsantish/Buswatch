@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    participant APP as App (ManagedIdentityCredential)
+    participant MSI as /msi/token (svc-gateway)
+    participant PX as RBAC proxy https://localhost:10100
+    participant GW as Identity & Gateway (grants, JWKS)
+    participant AZ as Azurite
+
+    APP->>MSI: GET ?resource=https://storage.azure.com&client_id=… + X-IDENTITY-HEADER
+    alt Unknown client_id or no resource
+        MSI-->>APP: 400 with the reason
+    else User-assigned identity exists
+        MSI-->>APP: RS256 token (aud storage, appid = client_id)
+    end
+    APP->>PX: Blob REST call + Authorization: Bearer
+    PX->>GW: GET /api/gateway/rbac/grants (cached 2 s)
+    PX->>GW: JWKS of the local tenant
+    PX->>PX: verify issuer, audience, signature
+    PX->>PX: REST call → action on container (or * account)
+    alt No or invalid token
+        PX-->>APP: 401 InvalidAuthenticationInfo
+    else No role grants the action
+        PX-->>APP: 403 AuthorizationPermissionMismatch
+    else Allowed
+        PX->>AZ: forward with the account key
+        AZ-->>PX: response
+        PX-->>APP: response
+    end
+    PX->>PX: storage:proxy entry (who, action, role, outcome)

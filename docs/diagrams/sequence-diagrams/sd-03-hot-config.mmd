@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    actor DEV as Developer
+    participant UI as SettingsDialog
+    participant CC as Config controller (/api/#lt;id#gt;/config)
+    participant HC as HotConfigService
+    participant FS as .buswatch-data/#lt;id#gt;.config.json
+    participant HUB as WebSocket Hub
+
+    DEV->>UI: edit a field and save
+    UI->>CC: POST /api/#lt;id#gt;/config (partial patch)
+    CC->>CC: class-validator DTO (whitelist, forbidNonWhitelisted)
+    alt Invalid payload
+        CC-->>UI: 400 with the field errors
+    else Valid
+        CC->>HC: update(patch)
+        HC->>FS: write temp file + rename (atomic)
+        HC->>HC: onConfigReload(next, previous): rebuild clients and pools
+        alt Reload throws
+            HC->>FS: restore the previous file
+            HC->>HC: restore the previous state and clients
+            CC-->>UI: 400 with the reload error
+        else Reload ok
+            HC->>HUB: config:reloaded on the module room
+            CC-->>UI: 200 current config, source and defaults
+            HUB-->>UI: other open views refetch
+        end
+    end

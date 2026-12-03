@@ -1,0 +1,42 @@
+flowchart TB
+    subgraph FE["packages/ (frontend)"]
+        SHELL["shell :5173<br/>activity bar · palette · correlation · workspace"]
+        SDK["shared-sdk<br/>contracts · event bus · realtime · UI · Vite presets"]
+        subgraph MFES["mfe-#lt;id#gt; (remote ports 5181–5190)"]
+            M1["service-bus"]
+            M2["storage"]
+            M3["functions"]
+            M4["telemetry"]
+            M5["gateway"]
+            M6["vault"]
+            M7["postgres"]
+            M8["sandbox"]
+            M9["infra"]
+            M10["container-apps"]
+        end
+    end
+
+    subgraph BEP["be-services/ (backend)"]
+        GW["api-gateway :4000<br/>every domain + WebSocket Hub"]
+        SBK["shared-backend<br/>HotConfigService · DockerOrchestratorService · Hub · bootstrapService"]
+        S1["svc-service-bus :4001"]
+        S2["svc-storage :4002"]
+        S3["svc-functions :4003"]
+        S4["svc-telemetry :4004"]
+        S5["svc-gateway :4005"]
+        S6["svc-vault :4006"]
+        S7["svc-postgres :4007"]
+        S8["svc-sandbox :4008"]
+        S9["svc-infra :4009"]
+        S10["svc-container-apps :4010"]
+    end
+
+    STORE[(".buswatch-data<br/>config · state · tls")]
+
+    SHELL --> SDK
+    MFES --> SDK
+    SHELL -->|mounts| MFES
+    MFES -->|"/api/#lt;id#gt;"| GW
+    GW -->|imports domain modules| S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 & S9 & S10
+    S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 & S9 & S10 --> SBK
+    SBK -->|atomic writes| STORE

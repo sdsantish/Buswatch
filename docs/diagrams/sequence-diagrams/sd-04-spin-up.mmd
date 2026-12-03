@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    participant UI as SpinUpButton
+    participant INF as svc-infra / module ensure-up
+    participant DO as DockerOrchestratorService
+    participant DK as Docker (API or wsl -- docker)
+    participant EMU as Emulator container
+    participant HUB as WebSocket Hub (room infra + module room)
+
+    UI->>INF: POST /api/infra/ensure-service {service}
+    INF->>DO: ensureStack(name, containers, compose, ready)
+    DO->>EMU: HTTP readiness probe
+    alt Already answering
+        DO-->>UI: already-running
+    else Docker API reachable
+        DO->>DK: start existing / create missing containers (pull if needed)
+        DO->>HUB: infra:service, infra:pull progress
+    else API unreachable or containers missing
+        DO->>DK: docker compose up -d #lt;services#gt;
+        DO->>HUB: infra:compose output lines
+    end
+    loop until ready or timeout
+        DO->>EMU: HTTP readiness probe
+    end
+    DO->>HUB: infra:ensure done
+    DO-->>UI: EnsureServiceResult (strategy, status, url)
+    Note over INF,EMU: Service Bus also reconnects its AMQP pool; Storage applies CORS once Azurite answers
