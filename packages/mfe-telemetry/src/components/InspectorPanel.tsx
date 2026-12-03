@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Copy, GitBranch, MousePointerClick } from 'lucide-react'
 import { copyText, formatDateTime } from '@buswatch/shared-sdk'
 import { EmptyState, Pill, cx, SidePanel } from '@buswatch/shared-sdk/ui'
-import { KIND_META, SEVERITIES, formatDuration, isFailure, roleOf, type TelemetryItem } from '../api'
+import { KIND_META, SEVERITIES, SOURCE_ORIGIN, formatDuration, isFailure, roleOf, type TelemetryItem } from '../api'
 
 function Row({ label, children, mono = true }: { label: string; children: ReactNode; mono?: boolean }) {
   return (
@@ -66,7 +66,16 @@ export function InspectorPanel({ item, onCorrelate }: { item: TelemetryItem | nu
           <span className="truncate text-xs font-medium text-fg" title={item.envelopeName}>{meta.singular}{item.baseType && <span className="font-normal text-faint"> · {item.baseType}</span>}</span>
         </div>
         <Row label="Time"><span title={`${item.time} (sent) · ${item.receivedAt} (received)`}>{formatDateTime(item.time)}</span></Row>
-        <Row label="Service">{roleOf(item)}{item.roleInstance && <span className="text-faint"> · {item.roleInstance}</span>}</Row>
+        <Row label="Sender">
+          {roleOf(item)}
+          {item.sourceFrom && <span className="text-faint"> · {SOURCE_ORIGIN[item.sourceFrom]}</span>}
+        </Row>
+        {(item.roleName || item.roleInstance) && (
+          <Row label="Role name">
+            {item.roleName ?? '—'}
+            {item.roleInstance && <span className="text-faint"> · {item.roleInstance}</span>}
+          </Row>
+        )}
         {item.operationId && (
           <Row label="Operation ID">
             <span className="inline-flex items-center gap-1">

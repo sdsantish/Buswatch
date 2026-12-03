@@ -18,6 +18,9 @@ export interface TelemetryItem {
   envelopeName: string
   baseType?: string
   iKey?: string
+  /** Who sent it: the Buswatch app (per-app ingestion route), the SDK role name, or "anonymous". */
+  source?: string
+  sourceFrom?: SourceFrom
   roleName?: string
   roleInstance?: string
   operationId?: string
@@ -43,6 +46,8 @@ export interface TelemetryItem {
   tags: Record<string, string>
   raw: unknown
 }
+
+export type SourceFrom = 'endpoint' | 'role' | 'anonymous'
 
 export interface Receiver {
   ingestionEndpoint: string
@@ -81,11 +86,56 @@ export const KIND_META = Object.fromEntries(KINDS.map((meta) => [meta.kind, meta
 
 export const SEVERITIES = ['Verbose', 'Information', 'Warning', 'Error', 'Critical'] as const
 
-/** Items sin roleName se agrupan bajo esta etiqueta (no es un nombre inventado: es la ausencia). */
-export const NO_ROLE = '(no role name)'
+/** Sender of items that don't say who they are (no Buswatch route, no role name or an OpenTelemetry placeholder). */
+export const ANONYMOUS = 'anonymous'
 
+const PLACEHOLDER_ROLE = /^(\[[^\]]*\]\/)?unknown_service(:.*)?$/i
+
+/** Sender of an item, as the receiver attributed it (src/telemetry/source.ts in svc-telemetry). */
 export function roleOf(item: TelemetryItem) {
-  return item.roleName ?? NO_ROLE
+  if (item.source) return item.source
+  const role = item.roleName?.trim()
+  return role && !PLACEHOLDER_ROLE.test(role) ? role : ANONYMOUS
+}
+
+export const SOURCE_ORIGIN: Record<SourceFrom, string> = {
+  endpoint: 'Buswatch app (its own ingestion endpoint)',
+  role: 'SDK role name (ai.cloud.role / service.name)',
+  anonymous: 'Not identified',
+}
+
+export type GroupBy = 'none' | 'service' | 'operation'
+
+export interface TelemetryGroup {
+  key: string
+  label: string
+  items: TelemetryItem[]
+  failures: number
+  services: string[]
+  /** Latest item time (ms). */
+  lastAt: number
+  operationId?: string
+}
+
+/** Groups in the order their newest item appears in `items` (already sorted). */
+export function groupItems(items: TelemetryItem[], by: Exclude<GroupBy, 'none'>): TelemetryGroup[] {
+  const groups = new Map<string, TelemetryGroup>()
+  for (const item of items) {
+    const key = by === 'service' ? roleOf(item) : (item.operationId ?? '')
+    let group = groups.get(key)
+    if (!group) {
+      group = { key, label: by === 'service' ? key : '', items: [], failures: 0, services: [], lastAt: 0, operationId: by === 'operation' && key ? key : undefined }
+      groups.set(key, group)
+    }
+    group.items.push(item)
+    if (isFailure(item)) group.failures += 1
+    const service = roleOf(item)
+    if (!group.services.includes(service)) group.services.push(service)
+    group.lastAt = Math.max(group.lastAt, Date.parse(item.time) || 0)
+    if (by === 'operation' && !group.label && item.operationName) group.label = item.operationName
+  }
+  for (const group of groups.values()) if (by === 'operation' && !group.label) group.label = group.key ? (group.items.find((item) => item.kind === 'request')?.summary ?? group.items[group.items.length - 1].summary) : 'No operation'
+  return [...groups.values()]
 }
 
 export function formatDuration(ms?: number) {
@@ -105,6 +155,6 @@ export function isFailure(item: TelemetryItem) {
 
 export function matchesText(item: TelemetryItem, query: string) {
   if (!query) return true
-  const haystack = [item.summary, item.message, item.operationId, item.operationName, item.target, item.data, item.url, item.name, item.roleName, ...(item.exceptions?.map((exception) => exception.typeName) ?? [])]
+  const haystack = [item.summary, item.message, item.operationId, item.operationName, item.target, item.data, item.url, item.name, item.roleName, item.source, ...(item.exceptions?.map((exception) => exception.typeName) ?? [])]
   return haystack.some((value) => value?.toLowerCase().includes(query))
 }

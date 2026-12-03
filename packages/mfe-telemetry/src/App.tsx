@@ -11,7 +11,7 @@ import {
   type BuswatchRemoteProps,
 } from '@buswatch/shared-sdk'
 import { ConfirmDialog, SettingsDialog } from '@buswatch/shared-sdk/ui'
-import { matchesText, roleOf, telemetryApi, type Receiver, type TelemetryItem, type TelemetryKind } from './api'
+import { matchesText, roleOf, telemetryApi, type GroupBy, type Receiver, type TelemetryItem, type TelemetryKind } from './api'
 import { FiltersPanel } from './components/FiltersPanel'
 import { InspectorPanel } from './components/InspectorPanel'
 import { StreamPanel, type Correlation } from './components/StreamPanel'
@@ -33,6 +33,7 @@ export default function App(props: BuswatchRemoteProps) {
   const [hiddenKinds, setHiddenKinds] = useStoredState<TelemetryKind[]>('buswatch.telemetry.hiddenKinds', ['metric'])
   const [hiddenSeverities, setHiddenSeverities] = useStoredState<number[]>('buswatch.telemetry.hiddenSeverities', [])
   const [hiddenRoles, setHiddenRoles] = useState<string[]>([])
+  const [groupBy, setGroupBy] = useStoredState<GroupBy>('buswatch.telemetry.groupBy', 'none')
   const bufferSize = useRef(1000)
   const operationId = params.op || null
 
@@ -227,6 +228,8 @@ export default function App(props: BuswatchRemoteProps) {
         onExitCorrelation={exitCorrelation}
         selectedId={selectedId}
         onSelect={setSelectedId}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
       />
       <InspectorPanel item={selected} onCorrelate={correlate} />
       <ConfirmDialog open={confirmClear} title="Clear telemetry" confirmLabel="Clear buffer" onCancel={() => setConfirmClear(false)} onConfirm={() => void clear()}>

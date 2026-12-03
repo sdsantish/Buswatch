@@ -1,7 +1,7 @@
 import { Copy, Radio, Settings2 } from 'lucide-react'
 import { copyText, formatRelative, useNow } from '@buswatch/shared-sdk'
 import { Pill, StatusDot, cx, SidePanel } from '@buswatch/shared-sdk/ui'
-import { KINDS, SEVERITIES, type Receiver, type TelemetryKind } from '../api'
+import { ANONYMOUS, KINDS, SEVERITIES, type Receiver, type TelemetryKind } from '../api'
 
 function Check({ checked, onChange, children, count, danger }: { checked: boolean; onChange: () => void; children: React.ReactNode; count: number; danger?: boolean }) {
   return (
@@ -103,16 +103,16 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, 'OTLP settings copied')}
 
       <section className="border-b border-line p-3">
         <div className="mb-1 flex items-center gap-2">
-          <span className="label">Services</span>
+          <span className="label">Senders</span>
           <Pill>{roles.length}</Pill>
         </div>
         {roles.length === 0 ? (
-          <p className="px-2 text-[11px] text-faint">Services appear here as they send telemetry (ai.cloud.role).</p>
+          <p className="px-2 text-[11px] text-faint">Senders appear as they send telemetry: the Buswatch app, else the SDK role name, else anonymous.</p>
         ) : (
           roles.map(([role, count]) => (
             <div key={role} className="group relative">
               <Check checked={!hiddenRoles.includes(role)} onChange={() => onToggleRole(role)} count={count}>
-                <span className="font-mono">{role}</span>
+                <span className={cx('font-mono', role === ANONYMOUS && 'italic')}>{role}</span>
               </Check>
               <button
                 className="absolute right-10 top-1/2 -translate-y-1/2 rounded px-1 text-[10px] text-faint opacity-0 hover:text-fg focus:opacity-100 group-hover:opacity-100"
