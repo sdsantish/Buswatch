@@ -1,76 +1,229 @@
-# Emulador local de Azure Service Bus para orders-listener.
-# Provisiona el namespace "sbemulatorns" y los 6 topics definidos en ./config.json.
+# Buswatch en local: emuladores de Azure + UN backend (:4000, todos los dominios) + UN frontend (:5173,
+# shell con los 9 módulos). Quien clona el repo solo necesita Docker:
 #
-# Levantar:  docker compose up -d   (desde esta carpeta)
-# Listener:  ./mvnw quarkus:dev -Dquarkus.profile=local
-#            (usa Endpoint=sb://localhost;...;UseDevelopmentEmulator=true; en el puerto 5672)
-# Health:    http://localhost:5300/health
+#   docker compose up -d --build        (o `pnpm docker:up`)          → http://localhost:5173
+#
+# Para desarrollar con hot reload en el host: `pnpm dev` (levanta solo los emuladores de este archivo y
+# corre back y front fuera de Docker).
+#
+# Despliegue dividido (cada svc-* y cada microfrontend en su contenedor) para otros ambientes:
+# docker-compose.split.yml, que se superpone a este archivo (`pnpm docker:split`).
+#
+# Variables opcionales: .env.docker (ver .env.docker.example). Los contenedores se ven por nombre en la
+# red buswatch-net (buswatch-azurite, buswatch-servicebus, buswatch-postgres, buswatch-backend).
 
-name: orders-servicebus-emulator
+name: buswatch
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.backend
+  image: buswatch-backend:local
+  environment: &backend-env
+    BUSWATCH_DATA_DIR: /data
+    # Service Bus: el emulador por la red interna; la topología, del mismo Config.json que monta el emulador.
+    SERVICEBUS_CONNECTION_STRING: Endpoint=sb://buswatch-servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
+    SERVICEBUS_HEALTH_URL: http://buswatch-servicebus:5300/health
+    SERVICEBUS_MANAGEMENT_CONNECTION_STRING: Endpoint=sb://buswatch-servicebus:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
+    SERVICEBUS_CONFIG_PATH: /config/Config.json
+    SERVICEBUS_COMPOSE_FILE: ""
+    # Azurite: el backend por la red interna; el navegador por localhost (URLs SAS copiadas).
+    AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://buswatch-azurite:10000/devstoreaccount1;
+    AZURITE_PUBLIC_BLOB_ENDPOINT: http://127.0.0.1:10000/devstoreaccount1
+    AZURITE_COMPOSE_FILE: ""
+    AZURITE_VOLUME: ${AZURITE_VOLUME:-buswatch_azurite-data}
+    POSTGRES_HOST: buswatch-postgres
+    MSSQL_HOST: buswatch-mssql
+    MYSQL_HOST: buswatch-mysql
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ${POSTGRES_USER:-buswatch}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buswatch}
+    POSTGRES_DB: ${POSTGRES_DB:-buswatch_local}
+    # Los compose files del host no existen dentro del contenedor: los contenedores ya creados se arrancan por la API.
+    BUSWATCH_COMPOSE_FILE: ""
+    # Despliegue dividido: el adaptador Redis comparte el Hub entre procesos (vacío = un solo proceso).
+    REDIS_URL: ${REDIS_URL:-}
+    DOCKER_HOST: unix:///var/run/docker.sock
+    BUSWATCH_CORS_ORIGINS: ${BUSWATCH_CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
+  extra_hosts:
+    # Docker Engine en WSL/Linux no resuelve host.docker.internal por sí solo (Functions, apps del host).
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - buswatch-data:/data
+    - ${SERVICEBUS_CONFIG_FILE:-./config.example.json}:/config/Config.json
+    # DockerOrchestratorService y el monitor de svc-infra: listar, arrancar y leer contenedores.
+    - /var/run/docker.sock:/var/run/docker.sock
+  networks:
+    - buswatch-net
+  restart: unless-stopped
 
 services:
-  emulator:
-    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
-    container_name: servicebus-emulator
-    depends_on:
-      - mssql
+  # ───────────── Emuladores ─────────────
+
+  buswatch-azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    container_name: buswatch-azurite
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --location /data --loose --skipApiVersionCheck
+    ports:
+      - "10000:10000"
+      - "10001:10001"
+      - "10002:10002"
+    volumes:
+      - azurite-data:/data
+    networks:
+      - buswatch-net
+    healthcheck:
+      # La imagen no trae curl: Node comprueba que el puerto Blob acepte conexiones.
+      test: ["CMD", "node", "-e", "require('net').connect(10000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  buswatch-mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: buswatch-mssql
     environment:
       ACCEPT_EULA: "Y"
-      SQL_SERVER: mssql
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-OrdersLocal_123!}
-      SQL_WAIT_INTERVAL: ${SQL_WAIT_INTERVAL:-15}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-BusWatchLocal_123!}
+    # Databases module (SQL Server / Azure SQL connection). The Service Bus emulator uses it too.
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    networks:
+      - buswatch-net
+    healthcheck:
+      # SQL Server 2022 trae mssql-tools18 (requiere -C para el certificado autofirmado).
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  buswatch-servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    container_name: buswatch-servicebus
+    depends_on:
+      buswatch-mssql:
+        condition: service_healthy
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: buswatch-mssql
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-BusWatchLocal_123!}
+      SQL_WAIT_INTERVAL: ${SQL_WAIT_INTERVAL:-5}
     ports:
       - "5672:5672" # AMQP
-      - "5300:5300" # health / management
+      - "5300:5300" # /health
     volumes:
-      - ./config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+      # Topología (UserConfig): config.json propio si existe en .env (SERVICEBUS_CONFIG_FILE), si no el ejemplo.
+      - ${SERVICEBUS_CONFIG_FILE:-./config.example.json}:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
     networks:
-      sb-emulator:
-        aliases:
-          - sb-emulator
+      - buswatch-net
+    # Sin healthcheck: la imagen no trae curl ni wget. El backend sondea /health y lo muestra en la UI.
+    restart: unless-stopped
 
-  backend:
-    build:
-      context: ./backend
-      target: development
+  buswatch-postgres:
+    image: postgres:16-alpine
+    container_name: buswatch-postgres
     environment:
-      PORT: "3000"
-      SERVICEBUS_CONFIG_PATH: /app/config.json
-      SERVICEBUS_CONNECTION_STRING: Endpoint=sb://emulator/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
-    volumes:
-      - ./backend/src:/app/src
-      - ./backend/test:/app/test
-      - ./config.json:/app/config.json:ro
-    depends_on:
-      - emulator
-    networks:
-      - sb-emulator
-
-  frontend:
-    build:
-      context: ./frontend
-      target: development
+      POSTGRES_USER: ${POSTGRES_USER:-buswatch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buswatch}
+      POSTGRES_DB: ${POSTGRES_DB:-buswatch_local}
     ports:
-      - "5173:5173"
+      - "5432:5432"
     volumes:
-      - ./frontend/src:/app/src
-      - ./frontend/index.html:/app/index.html:ro
-      - ./frontend/vite.config.js:/app/vite.config.js:ro
-    depends_on:
-      - backend
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
-      - sb-emulator
+      - buswatch-net
+    healthcheck:
+      # -d explícito: sin él pg_isready conecta a una base con el nombre del usuario y Postgres registra FATAL cada vez.
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
 
-  mssql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: servicebus-mssql
+  # ───────────── Buswatch ─────────────
+
+  buswatch-backend:
+    <<: *backend
+    container_name: buswatch-backend
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-OrdersLocal_123!}
+      <<: *backend-env
+      BUSWATCH_APP: api-gateway
+      BUSWATCH_SELF_URL: http://127.0.0.1:4000
+      PORT: "4000"
+    ports:
+      # API, WebSocket Hub y endpoints que llaman las apps: /v2/track, /entra, /msi, /apim, /mock, /kv, /appconfig.
+      - "4000:4000"
+      # Storage RBAC proxy (HTTPS; Entra token + role assignments): Blob and Queue.
+      - "10100:10100"
+      - "10101:10101"
+      # Key Vault over HTTPS with Entra auth (Key Vault SDKs with ManagedIdentityCredential).
+      - "10102:10102"
+      # APIM (/apim) over HTTPS with the local CA, for clients that require an https gateway URL.
+      - "10443:10443"
+      # Container Apps: external ingress of each app (ingressPortStart and up).
+      - "18080-18099:18080-18099"
+    depends_on:
+      buswatch-azurite:
+        condition: service_healthy
+      buswatch-postgres:
+        condition: service_healthy
+      buswatch-servicebus:
+        condition: service_started
+
+  buswatch-web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args:
+        MODE: bundled
+    image: buswatch-web:local
+    container_name: buswatch-web
+    ports:
+      - "${BUSWATCH_WEB_PORT:-5173}:80"
+    depends_on:
+      buswatch-backend:
+        condition: service_healthy
     networks:
-      sb-emulator:
-        aliases:
-          - mssql
+      - buswatch-net
+    restart: unless-stopped
+
+  # MySQL for the Databases module (Azure Database for MySQL). Not started by pnpm dev: the connection's
+  # "Spin up" creates it the first time (docker compose up buswatch-mysql).
+  buswatch-mysql:
+    image: mysql:8.4
+    container_name: buswatch-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-buswatch}
+      MYSQL_DATABASE: buswatch_local
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - buswatch-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
 
 networks:
-  sb-emulator:
+  buswatch-net:
+    name: buswatch-net
+
+volumes:
+  buswatch-data:
+  azurite-data:
+    # Para reutilizar un volumen de Azurite que ya tengas: AZURITE_VOLUME=<nombre> en .env.docker.
+    name: ${AZURITE_VOLUME:-buswatch_azurite-data}
+  mssql-data:
+  postgres-data:
+  mysql-data:

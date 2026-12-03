@@ -1,0 +1,30 @@
+/*
+ * Componentes compartidos (botones, inputs, etiquetas). Cada paquete lo importa desde su CSS de
+ * entrada, antes de @tailwind components/utilities, y su propio Tailwind lo compila con el preset.
+ */
+@layer components {
+  .btn {
+    @apply inline-flex h-7 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded border border-line bg-raised px-2.5 text-xs font-medium text-fg transition-colors duration-100 hover:border-line-strong hover:bg-overlay disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply border-act-line bg-act text-white hover:border-act hover:bg-[#2F74E8];
+  }
+  .btn-danger {
+    @apply border-danger-line bg-danger-soft text-[#FCA5A5] hover:border-danger hover:bg-[rgba(239,68,68,0.2)];
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted hover:border-transparent hover:bg-raised hover:text-fg;
+  }
+  .icon-btn {
+    @apply inline-grid h-7 w-7 shrink-0 place-items-center rounded text-faint transition-colors duration-100 hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .input {
+    @apply h-7 w-full rounded border border-line bg-base px-2 text-xs text-fg placeholder:text-ghost transition-colors duration-100 hover:border-line-strong focus:border-act focus:outline-none;
+  }
+  .label {
+    @apply text-2xs font-medium uppercase tracking-[0.08em] text-faint;
+  }
+  .kbd {
+    @apply inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-sm border border-line bg-raised px-1 font-mono text-[10px] text-faint;
+  }
+}

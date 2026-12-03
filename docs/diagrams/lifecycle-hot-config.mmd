@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> defaults : startup (environment variables)
+    defaults --> saved : POST /config valid
+    saved --> saved : POST /config valid
+    saved --> rolledback : reload throws
+    rolledback --> saved : previous file, state and clients restored
+    saved --> defaults : DELETE /config

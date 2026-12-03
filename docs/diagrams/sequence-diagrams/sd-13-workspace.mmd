@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    actor DEV as Developer
+    participant SH as Shell header
+    participant LS as localStorage (buswatch.*)
+    participant BUS as Event bus
+    participant MFE as Stateful module (Gateway, Vault, Postgres, Sandbox, Container Apps)
+    participant API as svc-#lt;id#gt;
+
+    Note over MFE,LS: After every load or change the module mirrors its backend state to buswatch.#lt;id#gt;.state
+    DEV->>SH: Export
+    SH->>LS: read every buswatch.* key
+    SH-->>DEV: download buswatch-workspace.json
+    DEV->>SH: Import buswatch-workspace.json
+    SH->>LS: remove current buswatch.* keys, write the imported ones
+    SH->>BUS: workspace:imported {keys}
+    BUS-->>MFE: workspace:imported
+    MFE->>API: PUT /api/#lt;id#gt;/state (from buswatch.#lt;id#gt;.state)
+    API-->>MFE: applied state
+    Note over MFE,API: Functions local apps are not part of the workspace yet

@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant RUN as svc-functions / svc-container-apps
+    participant APP as Your app (AI agent or OTel SDK)
+    participant RCV as Telemetry receiver
+    participant BUF as Circular buffer
+    participant HUB as WebSocket Hub
+    participant UI as Telemetry module
+
+    RUN->>APP: APPLICATIONINSIGHTS_CONNECTION_STRING IngestionEndpoint=…/ai/app/#lt;name#gt;/
+    RUN->>APP: OTEL_EXPORTER_OTLP_ENDPOINT=…/otlp/app/#lt;name#gt;
+    alt Application Insights SDK / agent
+        APP->>RCV: POST /ai/app/#lt;name#gt;/v2.1/track (JSON, NDJSON, gzip)
+        RCV->>RCV: parse envelopes
+    else OpenTelemetry exporter
+        APP->>RCV: POST /otlp/app/#lt;name#gt;/v1/traces | v1/logs (protobuf or JSON)
+        RCV->>RCV: spans and logs → request / dependency / trace items
+    end
+    RCV->>RCV: sender = route app, else role name unless unknown_service:*, else anonymous
+    RCV->>BUF: add items (evict the oldest beyond bufferSize)
+    RCV-->>APP: 200 itemsAccepted (AI) / empty Export*ServiceResponse (OTLP)
+    BUF->>HUB: telemetry:items
+    HUB-->>UI: items
+    UI->>UI: filter by sender, kind, severity · group by service or operation
+    Note over APP,RCV: Without a per-app route (/v2/track, /v1/traces) the sender comes from the role name

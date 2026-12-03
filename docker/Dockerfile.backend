@@ -1,0 +1,27 @@
+# Backend de Buswatch: compila TODAS las apps del monorepo Nest una vez; BUSWATCH_APP elige cuál corre.
+#   api-gateway (por defecto, :4000, todos los dominios) o svc-<id> (perfil "microservices").
+# Build context: raíz de azure-local.
+FROM node:24-alpine AS base
+RUN npm install --global pnpm@12.6.0
+WORKDIR /repo
+
+FROM base AS build
+COPY . .
+RUN pnpm install --frozen-lockfile --filter @buswatch/be-services
+RUN cd be-services && pnpm exec node scripts/build-all.mjs
+
+FROM base AS production
+ENV NODE_ENV=production BUSWATCH_APP=api-gateway BUSWATCH_DATA_DIR=/data
+# docker CLI + compose: DockerOrchestratorService (compose up, fallback CLI) y el monitor de svc-infra.
+RUN apk add --no-cache docker-cli docker-cli-compose tini
+COPY . .
+RUN pnpm install --frozen-lockfile --prod --filter @buswatch/be-services
+COPY --from=build /repo/be-services/dist be-services/dist
+COPY docker/docker-entrypoint.sh /usr/local/bin/buswatch-entrypoint
+COPY docker/seed /seed
+RUN chmod +x /usr/local/bin/buswatch-entrypoint && mkdir -p /data
+WORKDIR /repo/be-services
+EXPOSE 4000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-4000}/api/${BUSWATCH_HEALTH_PATH:-gateway}" || exit 1
+ENTRYPOINT ["/sbin/tini", "--", "buswatch-entrypoint"]

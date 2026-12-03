@@ -1,0 +1,112 @@
+[
+  {
+    "id": "service-bus",
+    "packageName": "@buswatch/mfe-service-bus",
+    "federationName": "buswatch_service_bus",
+    "route": "/service-bus",
+    "port": 5181,
+    "title": "Service Bus",
+    "description": "Messaging: topics, subscriptions, DLQ and publishing",
+    "category": "core",
+    "icon": "network"
+  },
+  {
+    "id": "storage",
+    "packageName": "@buswatch/mfe-storage",
+    "federationName": "buswatch_storage",
+    "route": "/storage",
+    "port": 5182,
+    "title": "Storage",
+    "description": "Azurite Blob Storage: containers, blobs and previews",
+    "category": "core",
+    "icon": "database"
+  },
+  {
+    "id": "functions",
+    "packageName": "@buswatch/mfe-functions",
+    "federationName": "buswatch_functions",
+    "route": "/functions",
+    "port": 5183,
+    "title": "Functions",
+    "description": "Azure Functions admin",
+    "category": "core",
+    "icon": "zap"
+  },
+  {
+    "id": "telemetry",
+    "packageName": "@buswatch/mfe-telemetry",
+    "federationName": "buswatch_telemetry",
+    "route": "/telemetry",
+    "port": 5184,
+    "title": "Telemetry",
+    "description": "Application Insights live",
+    "category": "ops",
+    "icon": "activity"
+  },
+  {
+    "id": "gateway",
+    "packageName": "@buswatch/mfe-gateway",
+    "federationName": "buswatch_gateway",
+    "route": "/gateway",
+    "port": 5185,
+    "title": "Gateway",
+    "description": "Entra ID & APIM",
+    "category": "ops",
+    "icon": "shield"
+  },
+  {
+    "id": "vault",
+    "packageName": "@buswatch/mfe-vault",
+    "federationName": "buswatch_vault",
+    "route": "/vault",
+    "port": 5186,
+    "title": "Vault",
+    "description": "Key Vault & App Configuration",
+    "category": "ops",
+    "icon": "key"
+  },
+  {
+    "id": "postgres",
+    "packageName": "@buswatch/mfe-postgres",
+    "federationName": "buswatch_postgres",
+    "route": "/postgres",
+    "port": 5187,
+    "title": "Databases",
+    "description": "PostgreSQL, SQL Server and MySQL: browse, edit, structure and SQL",
+    "category": "data",
+    "icon": "table"
+  },
+  {
+    "id": "sandbox",
+    "packageName": "@buswatch/mfe-sandbox",
+    "federationName": "buswatch_sandbox",
+    "route": "/sandbox",
+    "port": 5188,
+    "title": "Sandbox",
+    "description": "External sandbox mocks & webhooks",
+    "category": "data",
+    "icon": "webhook"
+  },
+  {
+    "id": "infra",
+    "packageName": "@buswatch/mfe-infra",
+    "federationName": "buswatch_infra",
+    "route": "/infra",
+    "port": 5189,
+    "title": "Infra",
+    "description": "Docker & containers health",
+    "category": "data",
+    "icon": "container"
+  },
+  {
+    "id": "container-apps",
+    "packageName": "@buswatch/mfe-container-apps",
+    "federationName": "buswatch_container_apps",
+    "route": "/container-apps",
+    "port": 5190,
+    "title": "Container Apps",
+    "description": "Azure Container Apps: environments, revisions, scale and ingress",
+    "category": "core",
+    "icon": "boxes"
+  }
+]

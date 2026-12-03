@@ -1,0 +1,7 @@
+/*
+ * Estilos del módulo. Sin @tailwind base: cuando el módulo está montado en el shell, el
+ * documento (preflight, fondo, tipografía) es del shell. El modo standalone agrega standalone.css.
+ */
+@import '@buswatch/shared-sdk/styles.css';
+@tailwind components;
+@tailwind utilities;

@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    participant MFE as Module (useRoom / useRealtimeEvent)
+    participant RT as Realtime client (shared-sdk)
+    participant HUB as WebSocket Hub
+    participant SVC as Domain service
+    participant RED as Redis adapter (split only)
+
+    MFE->>RT: useRoom('telemetry')
+    RT->>HUB: room:join 'telemetry'
+    HUB-->>RT: ack (unknown rooms are rejected)
+    SVC->>HUB: RealtimeService.emit('telemetry', 'telemetry:items', payload)
+    opt Split deployment
+        HUB->>RED: publish to the other processes
+        RED-->>HUB: deliver to the socket's process
+    end
+    HUB-->>RT: telemetry:items
+    RT-->>MFE: useRealtimeEvent handler
+    MFE->>RT: unmount → room:leave
+    Note over RT,HUB: After a reconnect the client rejoins its rooms and the module reloads its data

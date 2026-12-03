@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    actor DEV as Developer
+    participant UI as Container Apps module
+    participant ACA as ContainerAppsService
+    participant DK as Docker
+    participant KV as svc-vault
+    participant ING as Ingress (:1808x)
+
+    DEV->>UI: Deploy (image, Dockerfile or local project)
+    UI->>ACA: POST /api/container-apps/apps/:name/revisions
+    ACA->>ACA: new revision revNNN (provisioning)
+    alt Local project
+        ACA->>ACA: pre-build on the host (mvnw / npm), generated Dockerfile (+ local-files/)
+        ACA->>DK: docker build -t buswatch-aca/#lt;app#gt;:revNNN
+    else Dockerfile
+        ACA->>DK: docker build
+    else Image
+        ACA->>DK: use the image
+    end
+    ACA->>DK: network buswatch-aca-#lt;env#gt; (create if missing)
+    ACA->>ACA: env files + secretref + identity + OTLP route
+    ACA->>KV: resolve secrets and Key Vault references
+    loop each replica
+        ACA->>DK: docker run --network buswatch-aca-#lt;env#gt; (published port if external)
+    end
+    alt All replicas running
+        ACA->>DK: remove the previous revision's replicas
+        ACA->>ING: open / update upstreams
+        ACA-->>UI: revNNN active (container-apps:changed)
+    else Any step fails
+        ACA->>DK: remove the failed revision's replicas
+        ACA-->>UI: revNNN failed, previous revision keeps serving
+    end
+    Note over UI,ACA: Rollback = activate an earlier revision (POST …/revisions/:revision/activate)

@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    participant UI as Service Bus module
+    participant GW as Realtime gateway (svc-service-bus)
+    participant EMU as Service Bus emulator
+
+    UI->>GW: sb:watch {key, target, subQueue, maxMessages}
+    GW-->>UI: ack {intervalMs = livePollMs}
+    loop every livePollMs (hot config)
+        GW->>EMU: peek (no lock, no consumption)
+        alt Content changed
+            GW-->>UI: sb:messages {newSequenceNumbers, messages, total}
+        else Nothing changed
+            GW-->>UI: sb:tick {fetchedAt, total}
+        end
+        opt Peek fails
+            GW-->>UI: sb:stream-error
+        end
+    end
+    UI->>GW: sb:unwatch {key} (or the socket disconnects)

@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    actor DEV as Developer
+    participant UI as Functions module
+    participant LA as LocalAppsService
+    participant KV as svc-vault (/kv/secrets)
+    participant PR as Core Tools process (func host start)
+    participant HOST as Functions host /admin
+
+    DEV->>UI: Start (optionally Build)
+    UI->>LA: POST /api/functions/apps/:id/start {build}
+    LA->>LA: settings: defaults (AzureWebJobsStorage, telemetry route, agent) < identity < local.settings.json < overrides
+    LA->>KV: resolve Key Vault references
+    KV-->>LA: secret values (or a note per missing secret)
+    opt build (Java / Maven, Node)
+        LA->>LA: mvn package / npm install + build (building)
+    end
+    LA->>PR: spawn with the merged environment (starting)
+    PR-->>UI: functions:log lines (live)
+    loop until /admin/host/status answers or startTimeoutMs
+        LA->>HOST: GET /admin/host/status
+    end
+    HOST-->>LA: Running
+    LA-->>UI: running (functions:app)
+    alt Process exits
+        LA-->>UI: crashed with the exit code
+    end
+    Note over LA,PR: A backend restart kills the process (onModuleDestroy); the app stays stopped until started again

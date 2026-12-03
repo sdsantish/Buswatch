@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    participant SVC as Your service
+    participant MK as /mock/{namespace}/… (svc-sandbox)
+    participant ST as Sandbox state
+    participant SND as Sender (callbacks)
+    participant TGT as Callback target (e.g. a listener)
+    participant UI as Sandbox module
+
+    SVC->>MK: GET /mock/bantotal/odwsbt_Authenticate
+    MK->>ST: resolve(namespace, method, path)
+    alt Namespace or route not found
+        MK-->>SVC: 404 namespace_not_found / route_not_found
+    else Match
+        ST-->>MK: endpoint, params, active scenario
+        MK->>MK: wait min(latencyMs, maxLatencyMs)
+        alt Scenario mode close
+            MK--xSVC: socket destroyed (ECONNRESET)
+        else Scenario mode respond
+            MK->>MK: render {{request.params|query|headers|body}}, {{uuid}}, {{now±}}, env vars
+            MK-->>SVC: status + headers + body, x-buswatch-scenario
+            MK->>SND: fireCallbacks(scenario.callbacks)
+            SND->>TGT: HTTP callback (templated)
+        end
+    end
+    MK->>UI: sandbox:traffic (request, response, scenario, latency)
+    Note over UI,ST: PATCH /api/sandbox/endpoints/:id/active switches the scenario without redeploying anything

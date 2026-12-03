@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolvePackageJsonExports": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "declaration": false,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2023",
+    "sourceMap": true,
+    "rootDir": ".",
+    "outDir": "./dist",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictPropertyInitialization": false,
+    "types": ["vitest/globals", "node", "multer"],
+    "paths": {
+      "@buswatch/shared-backend": ["./shared-backend/src/index.ts"],
+      "@buswatch/svc-service-bus": ["./svc-service-bus/src/index.ts"],
+      "@buswatch/svc-storage": ["./svc-storage/src/index.ts"],
+      "@buswatch/svc-infra": ["./svc-infra/src/index.ts"],
+      "@buswatch/svc-functions": ["./svc-functions/src/index.ts"],
+      "@buswatch/svc-vault": ["./svc-vault/src/index.ts"],
+      "@buswatch/svc-postgres": ["./svc-postgres/src/index.ts"],
+      "@buswatch/svc-gateway": ["./svc-gateway/src/index.ts"],
+      "@buswatch/svc-sandbox": ["./svc-sandbox/src/index.ts"],
+      "@buswatch/svc-container-apps": ["./svc-container-apps/src/index.ts"],
+      "@buswatch/svc-telemetry": ["./svc-telemetry/src/index.ts"]
+    }
+  },
+  "include": ["*/src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

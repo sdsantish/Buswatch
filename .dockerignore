@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+dist-web
+.git
+.impeccable
+.buswatch-data
+be-services/dist
+docs
+config.json
+.env*
+!.env.docker.example
+nul

@@ -1,0 +1,6 @@
+/* El shell es dueño del documento: trae preflight y los estilos base compartidos. */
+@import '@buswatch/shared-sdk/base.css';
+@import '@buswatch/shared-sdk/styles.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

@@ -1,0 +1,334 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Buswatch · local Azure console",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "console",
+        "label": "Console path",
+        "focus": [
+          "browser",
+          "shell",
+          "gateway",
+          "store"
+        ],
+        "note": "The browser loads the shell; every module calls /api and the Socket.IO hub on the single backend."
+      },
+      {
+        "id": "emulators",
+        "label": "Emulators",
+        "focus": [
+          "gateway",
+          "sb",
+          "mssql",
+          "azurite",
+          "postgres"
+        ],
+        "note": "The backend drives the official emulators and the database containers."
+      },
+      {
+        "id": "your-apps",
+        "label": "Your services",
+        "focus": [
+          "apps",
+          "surfaces",
+          "rbac",
+          "azurite",
+          "replicas"
+        ],
+        "note": "Local services use the emulated Azure surfaces, the RBAC proxy and run as Container Apps replicas."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "developer",
+      "pos": [
+        40,
+        180
+      ],
+      "size": [
+        130,
+        64
+      ]
+    },
+    {
+      "id": "shell",
+      "type": "frontend",
+      "label": "Shell + 10 MFEs",
+      "sublabel": "Vite :5173",
+      "pos": [
+        250,
+        180
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "Module Federation"
+    },
+    {
+      "id": "gateway",
+      "type": "backend",
+      "label": "api-gateway",
+      "sublabel": "NestJS :4000 · 10 domains",
+      "pos": [
+        500,
+        180
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "tag": "WebSocket Hub"
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": ".buswatch-data",
+      "sublabel": "hot config · state",
+      "pos": [
+        250,
+        60
+      ],
+      "size": [
+        170,
+        56
+      ]
+    },
+    {
+      "id": "surfaces",
+      "type": "backend",
+      "label": "Emulated Azure APIs",
+      "sublabel": "/entra /apim /kv /mock /ai /otlp",
+      "pos": [
+        500,
+        370
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "rbac",
+      "type": "security",
+      "label": "RBAC proxy",
+      "sublabel": "HTTPS :10100-10102",
+      "pos": [
+        500,
+        520
+      ],
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "apps",
+      "type": "external",
+      "label": "Your services",
+      "sublabel": "Functions · listeners · mngrs",
+      "pos": [
+        190,
+        440
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "sb",
+      "type": "messagebus",
+      "label": "Service Bus emulator",
+      "sublabel": "AMQP :5672 · mgmt :5300",
+      "pos": [
+        840,
+        60
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "mssql",
+      "type": "database",
+      "label": "SQL Server",
+      "sublabel": "SB backing store",
+      "pos": [
+        1110,
+        60
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "azurite",
+      "type": "database",
+      "label": "Azurite",
+      "sublabel": "Blob/Queue/Table :10000",
+      "pos": [
+        840,
+        520
+      ],
+      "size": [
+        190,
+        60
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL / MySQL",
+      "sublabel": ":5432 · :3306",
+      "pos": [
+        840,
+        182
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "replicas",
+      "type": "backend",
+      "label": "Container Apps replicas",
+      "sublabel": "buswatch-aca-<env> networks",
+      "pos": [
+        840,
+        340
+      ],
+      "size": [
+        190,
+        64
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Backend process :4000",
+      "wraps": [
+        "gateway",
+        "surfaces",
+        "rbac"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Docker Engine (WSL)",
+      "wraps": [
+        "sb",
+        "mssql",
+        "azurite",
+        "postgres",
+        "replicas"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "load-shell",
+      "from": "browser",
+      "to": "shell",
+      "label": "HTTP",
+      "variant": "emphasis"
+    },
+    {
+      "id": "shell-api",
+      "from": "shell",
+      "to": "gateway",
+      "label": "/api · Socket.IO",
+      "variant": "emphasis"
+    },
+    {
+      "id": "persist",
+      "from": "gateway",
+      "to": "store",
+      "label": "atomic write",
+      "fromSide": "top",
+      "toSide": "right"
+    },
+    {
+      "id": "gw-sb",
+      "from": "gateway",
+      "to": "sb",
+      "label": "AMQP + mgmt"
+    },
+    {
+      "id": "sb-sql",
+      "from": "sb",
+      "to": "mssql"
+    },
+    {
+      "id": "gw-pg",
+      "from": "gateway",
+      "to": "postgres",
+      "label": "SQL",
+      "labelDx": 40
+    },
+    {
+      "id": "gw-aca",
+      "from": "gateway",
+      "to": "replicas",
+      "label": "docker run · ingress",
+      "variant": "dashed"
+    },
+    {
+      "id": "apps-surfaces",
+      "from": "apps",
+      "to": "surfaces",
+      "label": "token · telemetry · mocks"
+    },
+    {
+      "id": "apps-rbac",
+      "from": "apps",
+      "to": "rbac",
+      "label": "MI bearer",
+      "variant": "security"
+    },
+    {
+      "id": "rbac-azurite",
+      "from": "rbac",
+      "to": "azurite",
+      "label": "allowed calls"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Console",
+      "items": [
+        "One shell bundles the 10 modules locally",
+        "Every module talks to one backend: /api and Socket.IO rooms"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Emulation",
+      "items": [
+        "Official emulators: Service Bus, Azurite, databases",
+        "Entra ID, APIM, Key Vault, App Insights and mocks run inside the backend"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Identity",
+      "items": [
+        "Managed identities get RS256 tokens from /msi/token",
+        "The RBAC proxy enforces Storage and Key Vault roles"
+      ]
+    }
+  ]
+}

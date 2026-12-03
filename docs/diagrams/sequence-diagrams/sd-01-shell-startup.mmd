@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    actor DEV as Developer
+    participant SH as Shell (:5173)
+    participant REG as remotes.json
+    participant RH as RemoteHost + error boundary
+    participant MFE as mfe-#lt;id#gt; ./App
+    participant API as api-gateway (:4000)
+
+    DEV->>SH: open /service-bus?queue=orders
+    SH->>REG: read modules (route, port, icon, group)
+    SH->>SH: router: route → module id, query → params
+    alt Local mode (default)
+        SH->>RH: mount the bundled workspace package
+    else Federated mode
+        SH->>SH: remoteEntry URL: saved override → remotes.config.json → http://host:#lt;port#gt;
+        SH->>RH: load remoteEntry.js and ./App
+        alt Remote offline
+            RH-->>DEV: offline card with the command that starts it
+        end
+    end
+    RH->>MFE: render App(BuswatchRemoteProps: params, navigate, bus, trace)
+    MFE->>SH: shell:breadcrumb (useBreadcrumb)
+    MFE->>API: GET /api/#lt;id#gt;/… (apiFetch, proxied by Vite)
+    API-->>MFE: JSON
+    MFE-->>DEV: module view
+    Note over RH,MFE: A crash inside the module is caught by its error boundary

@@ -1,0 +1,34 @@
+# Frontend de Buswatch servido por nginx.
+#   MODE=bundled  (local, por defecto) shell con los 9 microfrontends dentro de un solo bundle.
+#   MODE=shell    (dividido) solo el shell federado; carga cada remote desde /remotes/<id>/remoteEntry.js.
+#   MODE=remote   (dividido) un microfrontend (APP=mfe-<id>) publicado bajo /remotes/<id>/ detrás del borde.
+FROM node:24-alpine AS build
+RUN npm install --global pnpm@12.6.0
+WORKDIR /repo
+COPY . .
+# Antes de los ARG: esta capa es idéntica para todas las imágenes web y se reutiliza de la caché.
+RUN pnpm install --frozen-lockfile --filter "@buswatch/shell..." --filter "@buswatch/mfe-*..."
+ARG MODE=bundled
+ARG APP=shell
+RUN set -e; \
+  case "$MODE" in \
+    bundled) \
+      pnpm --filter @buswatch/shell build && cp -r packages/shell/dist /out ;; \
+    shell) \
+      BUSWATCH_FEDERATED=true pnpm --filter @buswatch/shell build && cp -r packages/shell/dist /out && \
+      node -e "const r=require('./packages/shared-sdk/remotes.json');require('fs').writeFileSync('/out/remotes.config.json',JSON.stringify(Object.fromEntries(r.map(x=>[x.id,'/remotes/'+x.id+'/remoteEntry.js'])),null,2))" ;; \
+    remote) \
+      BUSWATCH_PUBLIC_PATH="/remotes/${APP#mfe-}/" pnpm --filter "@buswatch/$APP" build && cp -r "packages/$APP/dist" /out ;; \
+    *) echo "Unknown MODE=$MODE" && exit 1 ;; \
+  esac
+
+FROM nginx:1.29-alpine AS production
+ARG MODE=bundled
+ENV BUSWATCH_BACKEND=http://buswatch-backend:4000
+# bundled: proxy de /api y /socket.io al backend. shell/remote: archivos estáticos (el borde enruta la API).
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
+COPY docker/nginx.static.conf /tmp/nginx.static.conf
+RUN if [ "$MODE" != "bundled" ]; then mv /tmp/nginx.static.conf /etc/nginx/templates/default.conf.template; else rm /tmp/nginx.static.conf; fi
+COPY --from=build /out /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1

@@ -1,0 +1,51 @@
+{
+  "integrations": [
+    {
+      "id": "6f1c2a3e-0d7b-4c51-9a8e-1b2c3d4e5f60",
+      "name": "Demo API",
+      "namespace": "demo",
+      "description": "Seed: GET /mock/demo/hello/:name with three scenarios",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "0b8e7d6c-5a49-4382-b1a0-9f8e7d6c5b4a",
+      "integrationId": "6f1c2a3e-0d7b-4c51-9a8e-1b2c3d4e5f60",
+      "method": "GET",
+      "path": "/hello/:name",
+      "activeScenarioId": "ok",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "scenarios": [
+        {
+          "id": "ok",
+          "name": "Success 200",
+          "status": 200,
+          "latencyMs": 0,
+          "mode": "respond",
+          "headers": { "content-type": "application/json" },
+          "body": "{\n  \"hello\": \"{{request.params.name}}\",\n  \"requestId\": \"{{uuid}}\",\n  \"at\": \"{{now}}\"\n}"
+        },
+        {
+          "id": "slow",
+          "name": "Slow 503",
+          "status": 503,
+          "latencyMs": 3000,
+          "mode": "respond",
+          "headers": { "content-type": "application/json", "retry-after": "5" },
+          "body": "{\n  \"error\": \"service_unavailable\"\n}"
+        },
+        {
+          "id": "drop",
+          "name": "Network drop",
+          "status": 504,
+          "latencyMs": 500,
+          "mode": "close",
+          "headers": {},
+          "body": ""
+        }
+      ]
+    }
+  ],
+  "webhooks": []
+}

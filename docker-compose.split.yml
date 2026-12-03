@@ -1,0 +1,279 @@
+# Despliegue dividido para otros ambientes: cada svc-* y cada microfrontend en su propio contenedor.
+# Se superpone a docker-compose.yml (reutiliza sus emuladores y desactiva el backend y la web únicos):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.split.yml up -d --build   (o `pnpm docker:split`)
+#   → http://localhost:8080 (BUSWATCH_EDGE_PORT)
+#
+#   buswatch-edge        nginx: / shell, /remotes/<id>/ cada MFE, /api/<id>/ cada svc, /socket.io, /v2, /entra,
+#                        /apim, /kv, /appconfig, /mock (docker/nginx.edge.conf)
+#   buswatch-svc-<id>    misma imagen que el backend; BUSWATCH_APP elige la app
+#   buswatch-mfe-<id>    bundle del microfrontend con su remoteEntry.js
+#   buswatch-shell       shell federado (remotes.config.json apunta a /remotes/<id>/)
+#   buswatch-redis       comparte el WebSocket Hub entre los svc-* (adaptador Redis de Socket.IO)
+#
+# Los servicios por módulo los genera scripts/gen-split.mjs desde packages/shared-sdk/remotes.json.
+
+x-svc-env: &svc-env
+  BUSWATCH_DATA_DIR: /data
+  BUSWATCH_SELF_URL: http://buswatch-edge
+  REDIS_URL: redis://buswatch-redis:6379
+  SERVICEBUS_CONNECTION_STRING: Endpoint=sb://buswatch-servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
+  SERVICEBUS_HEALTH_URL: http://buswatch-servicebus:5300/health
+  SERVICEBUS_MANAGEMENT_CONNECTION_STRING: Endpoint=sb://buswatch-servicebus:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
+  SERVICEBUS_CONFIG_PATH: /config/Config.json
+  SERVICEBUS_COMPOSE_FILE: ""
+  AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://buswatch-azurite:10000/devstoreaccount1;
+  AZURITE_PUBLIC_BLOB_ENDPOINT: http://127.0.0.1:10000/devstoreaccount1
+  AZURITE_COMPOSE_FILE: ""
+  AZURITE_VOLUME: ${AZURITE_VOLUME:-buswatch_azurite-data}
+  POSTGRES_HOST: buswatch-postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:-buswatch}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buswatch}
+  POSTGRES_DB: ${POSTGRES_DB:-buswatch_local}
+  BUSWATCH_COMPOSE_FILE: ""
+  DOCKER_HOST: unix:///var/run/docker.sock
+  BUSWATCH_CORS_ORIGINS: ${BUSWATCH_CORS_ORIGINS:-http://localhost:8080}
+
+x-svc: &svc
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.backend
+  image: buswatch-backend:local
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - buswatch-data:/data
+    - ${SERVICEBUS_CONFIG_FILE:-./config.example.json}:/config/Config.json
+    - /var/run/docker.sock:/var/run/docker.sock
+  depends_on:
+    - buswatch-redis
+  networks:
+    - buswatch-net
+  restart: unless-stopped
+
+x-mfe: &mfe
+  networks:
+    - buswatch-net
+  restart: unless-stopped
+
+services:
+  # El backend y la web únicos del modo local quedan fuera (solo arrancan con --profile bundled).
+  buswatch-backend:
+    profiles: [bundled]
+  buswatch-web:
+    profiles: [bundled]
+
+  buswatch-redis:
+    image: redis:7-alpine
+    container_name: buswatch-redis
+    networks:
+      - buswatch-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  buswatch-shell:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: shell } }
+    image: buswatch-shell:local
+    container_name: buswatch-shell
+
+
+  # ── generado por scripts/gen-split.mjs (no editar debajo) ──
+  buswatch-svc-service-bus:
+    <<: *svc
+    container_name: buswatch-svc-service-bus
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-service-bus
+      PORT: "4001"
+      BUSWATCH_HEALTH_PATH: service-bus/config
+
+  buswatch-svc-storage:
+    <<: *svc
+    container_name: buswatch-svc-storage
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-storage
+      PORT: "4002"
+      BUSWATCH_HEALTH_PATH: storage/config
+      STORAGE_IDENTITY_URL: http://buswatch-svc-gateway:4005
+    ports:
+      - "10100:10100"
+      - "10101:10101"
+
+  buswatch-svc-functions:
+    <<: *svc
+    container_name: buswatch-svc-functions
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-functions
+      PORT: "4003"
+      BUSWATCH_HEALTH_PATH: functions/config
+
+  buswatch-svc-telemetry:
+    <<: *svc
+    container_name: buswatch-svc-telemetry
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-telemetry
+      PORT: "4004"
+      BUSWATCH_HEALTH_PATH: telemetry/config
+
+  buswatch-svc-gateway:
+    <<: *svc
+    container_name: buswatch-svc-gateway
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-gateway
+      PORT: "4005"
+      BUSWATCH_HEALTH_PATH: gateway/config
+    ports:
+      - "10443:10443"
+
+  buswatch-svc-vault:
+    <<: *svc
+    container_name: buswatch-svc-vault
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-vault
+      PORT: "4006"
+      BUSWATCH_HEALTH_PATH: vault/config
+      VAULT_IDENTITY_URL: http://buswatch-svc-gateway:4005
+    ports:
+      - "10102:10102"
+
+  buswatch-svc-postgres:
+    <<: *svc
+    container_name: buswatch-svc-postgres
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-postgres
+      PORT: "4007"
+      BUSWATCH_HEALTH_PATH: postgres/config
+
+  buswatch-svc-sandbox:
+    <<: *svc
+    container_name: buswatch-svc-sandbox
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-sandbox
+      PORT: "4008"
+      BUSWATCH_HEALTH_PATH: sandbox/config
+
+  buswatch-svc-infra:
+    <<: *svc
+    container_name: buswatch-svc-infra
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-infra
+      PORT: "4009"
+      BUSWATCH_HEALTH_PATH: infra/config
+
+  buswatch-svc-container-apps:
+    <<: *svc
+    container_name: buswatch-svc-container-apps
+    environment:
+      <<: *svc-env
+      BUSWATCH_APP: svc-container-apps
+      PORT: "4010"
+      BUSWATCH_HEALTH_PATH: container-apps/config
+    ports:
+      - "18080-18099:18080-18099"
+
+  buswatch-mfe-service-bus:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-service-bus } }
+    image: buswatch-mfe-service-bus:local
+    container_name: buswatch-mfe-service-bus
+
+  buswatch-mfe-storage:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-storage } }
+    image: buswatch-mfe-storage:local
+    container_name: buswatch-mfe-storage
+
+  buswatch-mfe-functions:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-functions } }
+    image: buswatch-mfe-functions:local
+    container_name: buswatch-mfe-functions
+
+  buswatch-mfe-telemetry:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-telemetry } }
+    image: buswatch-mfe-telemetry:local
+    container_name: buswatch-mfe-telemetry
+
+  buswatch-mfe-gateway:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-gateway } }
+    image: buswatch-mfe-gateway:local
+    container_name: buswatch-mfe-gateway
+
+  buswatch-mfe-vault:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-vault } }
+    image: buswatch-mfe-vault:local
+    container_name: buswatch-mfe-vault
+
+  buswatch-mfe-postgres:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-postgres } }
+    image: buswatch-mfe-postgres:local
+    container_name: buswatch-mfe-postgres
+
+  buswatch-mfe-sandbox:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-sandbox } }
+    image: buswatch-mfe-sandbox:local
+    container_name: buswatch-mfe-sandbox
+
+  buswatch-mfe-infra:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-infra } }
+    image: buswatch-mfe-infra:local
+    container_name: buswatch-mfe-infra
+
+  buswatch-mfe-container-apps:
+    <<: *mfe
+    build: { context: ., dockerfile: docker/Dockerfile.web, args: { MODE: remote, APP: mfe-container-apps } }
+    image: buswatch-mfe-container-apps:local
+    container_name: buswatch-mfe-container-apps
+
+  buswatch-edge:
+    image: nginx:1.29-alpine
+    container_name: buswatch-edge
+    ports:
+      - "${BUSWATCH_EDGE_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx.edge.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - buswatch-shell
+      - buswatch-svc-service-bus
+      - buswatch-mfe-service-bus
+      - buswatch-svc-storage
+      - buswatch-mfe-storage
+      - buswatch-svc-functions
+      - buswatch-mfe-functions
+      - buswatch-svc-telemetry
+      - buswatch-mfe-telemetry
+      - buswatch-svc-gateway
+      - buswatch-mfe-gateway
+      - buswatch-svc-vault
+      - buswatch-mfe-vault
+      - buswatch-svc-postgres
+      - buswatch-mfe-postgres
+      - buswatch-svc-sandbox
+      - buswatch-mfe-sandbox
+      - buswatch-svc-infra
+      - buswatch-mfe-infra
+      - buswatch-svc-container-apps
+      - buswatch-mfe-container-apps
+    networks:
+      - buswatch-net
+    restart: unless-stopped
