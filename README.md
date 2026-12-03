@@ -1,5 +1,7 @@
 # azure-local · Buswatch
 
+[![English](https://img.shields.io/badge/lang-English-1F6FEB?style=for-the-badge)](README.md) [![Español](https://img.shields.io/badge/idioma-Espa%C3%B1ol-6E7681?style=for-the-badge)](README.es.md)
+
 > **Local console for the Azure emulators** · Service Bus, Storage, Functions, Application Insights, Entra ID/APIM, Key Vault, databases, external mocks, Docker and Container Apps in one place
 
 ![Node](https://img.shields.io/badge/Node-%E2%89%A522-339933) ![pnpm](https://img.shields.io/badge/pnpm-12-F69220) ![React](https://img.shields.io/badge/React-19-61DAFB) ![Vite](https://img.shields.io/badge/Vite-8%20%C2%B7%20Module%20Federation-646CFF) ![NestJS](https://img.shields.io/badge/NestJS-12-E0234E) ![Docker](https://img.shields.io/badge/Docker-Compose%20%C2%B7%20WSL-2496ED) ![Modules](https://img.shields.io/badge/modules-10-0F766E)
