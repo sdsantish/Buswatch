@@ -1,4 +1,4 @@
-import { apiFetch } from '@buswatch/shared-sdk'
+import { apiFetch, networkFailure, responseFailure } from '@buswatch/shared-sdk'
 
 export interface VaultItem {
   id: string
@@ -45,8 +45,11 @@ export const vaultApi = {
   importState: (state: { labels: string[]; items: VaultItem[] }) => apiFetch<VaultView>(`${BASE}/state`, body('PUT', state)),
   exportUrl: (format: ExportFormat, label: string, download = false) => `${BASE}/export/${encodeURIComponent(format)}?label=${encodeURIComponent(label)}${download ? '&download=1' : ''}`,
   async exportText(format: ExportFormat, label: string): Promise<string> {
-    const response = await fetch(this.exportUrl(format, label))
-    if (!response.ok) throw new Error(`Export failed (${response.status})`)
+    const url = this.exportUrl(format, label)
+    const response = await fetch(url).catch((error: unknown) => {
+      throw networkFailure('GET', url, error)
+    })
+    if (!response.ok) throw await responseFailure(response, 'GET', url)
     return response.text()
   },
 }

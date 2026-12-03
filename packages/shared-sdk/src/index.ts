@@ -4,6 +4,7 @@ export { CATEGORIES, REMOTES, devCommand, devRemoteEntry, getRemote, isRemoteId,
 export { STORAGE_PREFIX, readStored, useStoredState, writeStored } from './storage'
 export { REMOTE_OVERRIDES_KEY, applyWorkspace, downloadWorkspace, exportWorkspace, parseWorkspace } from './workspace'
 export { createToast, toast } from './toast'
+export { ApiError, networkFailure, responseFailure, type ApiErrorKind } from './http'
 export { apiFetch, copyText, formatBytes, formatDateTime, formatRelative, formatTimeMs, uuid, validateJson } from './format'
 export { useBreadcrumb, useNow, useRemoteParams, useTrace } from './hooks'
 export { createStandaloneProps } from './standalone'

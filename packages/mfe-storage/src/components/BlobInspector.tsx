@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import Editor, { type OnMount } from '@monaco-editor/react'
 import { Copy, Download, Link, Plus, RefreshCcw, Save, Search, Table2, Trash2, Type, X } from 'lucide-react'
-import { copyText, formatBytes, formatDateTime, toast, uuid } from '@buswatch/shared-sdk'
+import { copyText, formatBytes, formatDateTime, networkFailure, responseFailure, toast, uuid } from '@buswatch/shared-sdk'
 import { ConfirmDialog, EmptyState, ErrorBanner, Pill, cx, defineMonacoTheme, monacoBaseOptions, SidePanel } from '@buswatch/shared-sdk/ui'
 import { azuriteService, blobKind, METADATA_KEY, type BlobProperties } from '../services/azuriteService'
 import { KindIcon } from './HierarchyExplorer'
@@ -143,8 +143,11 @@ function Preview({ container, properties }: { container: string; properties: Blo
   const content = useQuery({
     queryKey: ['blob', 'content', container, properties.name, properties.etag],
     queryFn: async () => {
-      const response = await fetch(azuriteService.contentUrl(container, properties.name))
-      if (!response.ok) throw new Error(`Unable to read blob (${response.status})`)
+      const url = azuriteService.contentUrl(container, properties.name)
+      const response = await fetch(url).catch((error: unknown) => {
+        throw networkFailure('GET', url, error)
+      })
+      if (!response.ok) throw await responseFailure(response, 'GET', url)
       return response.text()
     },
     enabled: textual && !tooLarge,

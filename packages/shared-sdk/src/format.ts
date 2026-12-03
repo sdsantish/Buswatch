@@ -1,3 +1,4 @@
+import { networkFailure, responseFailure } from './http'
 import { toast } from './toast'
 
 export function formatBytes(bytes: number): string {
@@ -76,15 +77,17 @@ export function validateJson(text: string): { ok: true } | { ok: false; message:
 /** fetch JSON contra la API backend con errores legibles. */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData
-  const response = await fetch(path, {
-    ...init,
-    headers: isForm ? init?.headers : { 'Content-Type': 'application/json', ...init?.headers },
-  })
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { message?: string | string[] } | null
-    const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message
-    throw new Error(message ?? `Request failed (${response.status})`)
+  const method = init?.method ?? 'GET'
+  let response: Response
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: isForm ? init?.headers : { 'Content-Type': 'application/json', ...init?.headers },
+    })
+  } catch (error) {
+    throw networkFailure(method, path, error)
   }
+  if (!response.ok) throw await responseFailure(response, method, path)
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
