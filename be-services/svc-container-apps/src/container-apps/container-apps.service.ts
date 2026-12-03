@@ -380,7 +380,7 @@ export class ContainerAppsService implements OnModuleInit {
       return;
     }
     if (alive.length === count) return;
-    const env = await this.resolveEnv(revision.template);
+    const env = await this.resolveEnv(revision.template, app.name);
     const used = new Set(alive.map((replica) => indexOf(replica.name)));
     const started: string[] = [];
     for (let index = 1; started.length < count - alive.length; index += 1) {
@@ -631,7 +631,7 @@ export class ContainerAppsService implements OnModuleInit {
     return ((await response.json()) as { value: string }).value;
   }
 
-  private async resolveEnv(template: RevisionTemplate): Promise<Array<[string, string]>> {
+  private async resolveEnv(template: RevisionTemplate, appName: string): Promise<Array<[string, string]>> {
     const values = new Map<string, string>();
     // The project's env and secrets files are re-read on every deploy (secrets over env); the portal wins over both.
     if (template.source === 'project' && template.project) {
@@ -655,7 +655,7 @@ export class ContainerAppsService implements OnModuleInit {
     // Managed identity like Azure Container Apps: IDENTITY_ENDPOINT / IDENTITY_HEADER (unless the app sets them).
     if (!values.has('IDENTITY_ENDPOINT') && !template.env.some((item) => item.name === 'IDENTITY_ENDPOINT')) for (const [key, value] of await this.identityEnv()) values.set(key, value);
     // OpenTelemetry to Buswatch Telemetry (OTLP/HTTP), unless the app exports somewhere reachable itself.
-    for (const [key, value] of this.otlpEnv(values, template.env.map((item) => item.name))) values.set(key, value);
+    for (const [key, value] of this.otlpEnv(values, template.env.map((item) => item.name), appName)) values.set(key, value);
     for (const variable of template.env) values.set(variable.name, variable.secretRef ? await this.secret(variable.secretRef, undefined, variable.name) : (variable.value ?? ''));
     // Key Vault references in the files or the portal (https://<vault>.vault.azure.net/secrets/<name>[/<version>]
     // or @Microsoft.KeyVault(...)), as Azure Container Apps resolves keyvaultref secrets.
@@ -669,14 +669,16 @@ export class ContainerAppsService implements OnModuleInit {
   /**
    * OTLP exporter settings pointing at Buswatch Telemetry (POST /v1/traces, /v1/logs on the backend). Skipped when the
    * portal sets an endpoint, or the env files set one that isn't localhost (inside a replica localhost is the
-   * replica itself, where no collector runs). Both the OTEL_* and the Quarkus names are set.
+   * replica itself, where no collector runs). Both the OTEL_* and the Quarkus names are set. The endpoint is the app's
+   * own route (/otlp/app/<name>), so Telemetry shows the app as the sender even without a service.name.
    */
-  private otlpEnv(values: Map<string, string>, portal: string[]): Array<[string, string]> {
+  private otlpEnv(values: Map<string, string>, portal: string[], appName: string): Array<[string, string]> {
     const keys = ['OTEL_EXPORTER_OTLP_ENDPOINT', 'QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT', 'QUARKUS_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'];
     if (keys.some((key) => portal.includes(key))) return [];
     if (keys.some((key) => values.has(key) && !/^\w+:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(values.get(key)!.trim()))) return [];
     const identity = this.hot.config.replicaIdentityEndpoint;
-    const endpoint = identity ? new URL(identity).origin : `http://host.docker.internal:${new URL(this.hot.config.identityUrl).port || '80'}`;
+    const origin = identity ? new URL(identity).origin : `http://host.docker.internal:${new URL(this.hot.config.identityUrl).port || '80'}`;
+    const endpoint = `${origin}/otlp/app/${encodeURIComponent(appName)}`;
     return [
       ['OTEL_EXPORTER_OTLP_ENDPOINT', endpoint],
       ['OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf'],

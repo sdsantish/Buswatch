@@ -4,6 +4,7 @@ import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import type { Request, Response } from 'express';
 import { parseTrackBody } from './envelope.js';
 import { parseOtlp, type OtlpSignal } from './otlp.js';
+import { attributeSource, senderFromPath } from './source.js';
 import { TelemetryBufferService } from './telemetry-buffer.service.js';
 import { TelemetryConfigService } from './telemetry.config.js';
 
@@ -12,13 +13,26 @@ import { TelemetryConfigService } from './telemetry.config.js';
  * {IngestionEndpoint}/v2/track (o v2.1); con IngestionEndpoint=http://host:4000/ai también se aceptan.
  * main.ts las registra en rawBodyRoutes para recibir el Buffer sin parsear.
  */
-export const TELEMETRY_INGEST_ROUTES = ['/v2/track', '/v2.1/track', '/ai/v2/track', '/ai/v2.1/track'];
+export const TELEMETRY_INGEST_ROUTES = ['/v2/track', '/v2.1/track', '/ai/v2/track', '/ai/v2.1/track', '/ai/app/:app/v2/track', '/ai/app/:app/v2.1/track'];
 
 /**
  * OTLP/HTTP (protobuf or JSON): OTEL_EXPORTER_OTLP_ENDPOINT=http://host:4000 with OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
  * (the exporters append /v1/traces and /v1/logs). /v1/metrics is accepted so exporters don't retry, but not stored.
  */
-export const OTLP_INGEST_ROUTES = ['/v1/traces', '/v1/logs', '/v1/metrics', '/otlp/v1/traces', '/otlp/v1/logs', '/otlp/v1/metrics'];
+export const OTLP_INGEST_ROUTES = [
+  '/v1/traces',
+  '/v1/logs',
+  '/v1/metrics',
+  '/otlp/v1/traces',
+  '/otlp/v1/logs',
+  '/otlp/v1/metrics',
+  '/otlp/app/:app/v1/traces',
+  '/otlp/app/:app/v1/logs',
+  '/otlp/app/:app/v1/metrics',
+];
+// The /ai/app/:app and /otlp/app/:app routes are the ones Buswatch gives each Function App and Container App it
+// runs (IngestionEndpoint=…/ai/app/<name>/, OTEL_EXPORTER_OTLP_ENDPOINT=…/otlp/app/<name>), so Telemetry knows
+// who sent each item even when the SDK reports no role name.
 
 export const TELEMETRY_RAW_ROUTES = [...TELEMETRY_INGEST_ROUTES, ...OTLP_INGEST_ROUTES];
 
@@ -39,7 +53,7 @@ export class TelemetryIngestController {
   ingest(@Req() req: Request, @Res() res: Response) {
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? ''));
     const result = parseTrackBody(body, req.get('content-encoding'));
-    this.buffer.add(result.items, result.errors.length);
+    this.buffer.add(attributeSource(result.items, senderFromPath(req.params.app as string | undefined)), result.errors.length);
     // Respuesta estándar del Breeze endpoint: los SDK la usan para decidir reintentos.
     res.status(result.errors.length && !result.items.length ? 400 : result.errors.length ? 206 : 200).json({
       itemsReceived: result.received,
@@ -57,7 +71,7 @@ export class TelemetryIngestController {
     if (signal === 'metrics') return ok();
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? ''));
     const result = parseOtlp(signal, body, req.get('content-type'), req.get('content-encoding'));
-    this.buffer.add(result.items, result.errors.length);
+    this.buffer.add(attributeSource(result.items, senderFromPath(req.params.app as string | undefined)), result.errors.length);
     if (result.errors.length) return res.status(400).json({ code: 3, message: result.errors[0].message });
     return ok();
   }

@@ -1,4 +1,5 @@
 import { gunzipSync, inflateSync } from 'node:zlib';
+import { ANONYMOUS_SOURCE, isMeaningfulRole } from './source.js';
 
 /**
  * Parser del protocolo de ingesta de Application Insights (POST /v2/track y /v2.1/track).
@@ -27,6 +28,10 @@ export interface TelemetryItem {
   envelopeName: string;
   baseType?: string;
   iKey?: string;
+  /** Who sent it (see source.ts): the Buswatch app, the SDK's role name, or "anonymous". */
+  source: string;
+  /** endpoint = per-app ingestion route · role = ai.cloud.role / service.name · anonymous = unknown. */
+  sourceFrom: 'endpoint' | 'role' | 'anonymous';
   roleName?: string;
   roleInstance?: string;
   operationId?: string;
@@ -167,6 +172,9 @@ export function normalizeEnvelope(raw: unknown, receivedAt: string): TelemetryIt
     envelopeName,
     baseType,
     iKey: str(envelope.iKey),
+    // From the role name; attributeSource() replaces it when the ingestion route names the app.
+    source: isMeaningfulRole(tags['ai.cloud.role']) ? tags['ai.cloud.role'] : ANONYMOUS_SOURCE,
+    sourceFrom: isMeaningfulRole(tags['ai.cloud.role']) ? 'role' : 'anonymous',
     roleName: tags['ai.cloud.role'],
     roleInstance: tags['ai.cloud.roleInstance'],
     operationId: tags['ai.operation.id'],
