@@ -47,7 +47,7 @@ It's a pnpm monorepo: an **App Shell** with **one microfrontend per Azure servic
 | [**docs/diagrams/archify/**](docs/diagrams/README.md#interactive-archify) | Interactive views (Archify): [architecture](docs/diagrams/archify/buswatch.architecture.html), [APIM call](docs/diagrams/archify/apim-request.sequence.html) and [telemetry ingestion](docs/diagrams/archify/telemetry-ingestion.sequence.html). Open them in a browser. |
 | [`be-services/README.md`](be-services/README.md) | Backend: projects and ports, hot configuration, Docker orchestration, WebSocket Hub and its events, Storage routes in detail. |
 | `packages/mfe-<id>/README.md`, `be-services/svc-<id>/README.md` | One README per module, front and back. |
-| [`CLAUDE.md`](CLAUDE.md) | Rules for building modules: MFE blueprint, backend rule, zero placebo UI, design system. |
+| [`AGENTS.md`](AGENTS.md) | Guide for coding agents and the rules for building modules: MFE blueprint, backend rule, zero placebo UI, design system, conventions. `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` point to it. |
 
 ---
 
@@ -140,7 +140,7 @@ azure-local/
 ├── docker-compose.yml            local: emulators + backend + web
 ├── docker-compose.split.yml      other environments: one container per service and MFE
 ├── config.example.json           Service Bus topology used when config.json doesn't exist
-└── CLAUDE.md                     module rules
+└── AGENTS.md                     agent guide and module rules (CLAUDE.md, GEMINI.md, Copilot point here)
 ```
 
 ---
@@ -319,7 +319,7 @@ In federated mode, the shell resolves each `remoteEntry` URL at runtime, in this
 
 ## Adding a module
 
-The full rules are in [CLAUDE.md](CLAUDE.md). In short:
+The full rules are in [AGENTS.md](AGENTS.md). In short:
 
 - `packages/mfe-<id>` using `defineRemoteConfig({ id })` and a default-exported `App` (Settings button, Spin up when it has a container, `useRoom`, `config:reloaded`);
 - `be-services/svc-<id>` with a `HotConfigService`, `class-validator` DTOs and `bootstrapService`;
