@@ -19,6 +19,7 @@ import {
   type RowsRequest,
   type RowsResult,
   type SchemaInfo,
+  type SchemaObject,
 } from './driver.js';
 
 const q = (name: string) => `\`${name.replace(/`/g, '``')}\``;
@@ -108,10 +109,28 @@ export class MySqlDriver implements DbDriver {
         'SELECT TABLE_NAME AS name, TABLE_TYPE AS type, TABLE_ROWS AS estimate, DATA_LENGTH + INDEX_LENGTH AS size FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME',
         [database],
       )) as [Array<{ name: string; type: string; estimate: string | null; size: string | null }>, unknown];
+      const [objects] = (await this.query(
+        connection,
+        `SELECT LOWER(ROUTINE_TYPE) AS kind, ROUTINE_NAME AS name, NULL AS tbl,
+                CASE WHEN ROUTINE_TYPE = 'FUNCTION' THEN CONCAT('→ ', DTD_IDENTIFIER) END AS detail
+           FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ?
+         UNION ALL
+         SELECT 'trigger', TRIGGER_NAME, EVENT_OBJECT_TABLE, CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION, ' · row')
+           FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?
+         UNION ALL
+         SELECT 'index', INDEX_NAME, TABLE_NAME,
+                CONCAT(CASE WHEN INDEX_NAME = 'PRIMARY' THEN 'primary key · ' WHEN MIN(NON_UNIQUE) = 0 THEN 'unique · ' ELSE '' END,
+                       LOWER(MIN(INDEX_TYPE)), ' (', GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ', '), ')')
+           FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ?
+          GROUP BY TABLE_NAME, INDEX_NAME
+         ORDER BY 1, 2`,
+        [database, database, database],
+      )) as [Array<{ kind: SchemaObject['kind']; name: string; tbl: string | null; detail: string | null }>, unknown];
       return [
         {
           name: database,
           tables: rows.map((row) => ({ name: row.name, kind: row.type === 'VIEW' ? ('view' as const) : ('table' as const), estimatedRows: Number(row.estimate ?? 0), sizeBytes: row.type === 'VIEW' ? null : Number(row.size ?? 0) })),
+          objects: objects.map((row) => ({ kind: row.kind, name: row.name, ...(row.tbl ? { table: row.tbl } : {}), ...(row.detail ? { detail: row.detail } : {}) })),
         },
       ];
     });
