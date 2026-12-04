@@ -18,7 +18,6 @@ COPY . .
 RUN pnpm install --frozen-lockfile --prod --filter @buswatch/be-services
 COPY --from=build /repo/be-services/dist be-services/dist
 COPY docker/docker-entrypoint.sh /usr/local/bin/buswatch-entrypoint
-COPY docker/seed /seed
 RUN chmod +x /usr/local/bin/buswatch-entrypoint && mkdir -p /data
 WORKDIR /repo/be-services
 EXPOSE 4000

@@ -38,7 +38,7 @@ azure-local/
 │   ├── api-gateway/               :4000 — mounts EVERY domain module + the WebSocket Hub (used locally)
 │   ├── shared-backend/            HotConfigService, DockerOrchestratorService, RealtimeService/Hub, bootstrapService
 │   └── svc-<id>/                  one domain per module (:4001–4010), each deployable alone
-├── docker/                        Dockerfiles, nginx (static + edge), seed data, Postgres init
+├── docker/                        Dockerfiles, nginx (static + edge)
 ├── docs/diagrams/                 Mermaid sources (*.md → extracted *.mmd) + Archify interactive HTML
 ├── scripts/                       dev.mjs, dev-focus.mjs, docker.mjs (WSL fallback), build-web.mjs, gen-split.mjs, env.mjs
 ├── docker-compose.yml             local: emulators + backend + web

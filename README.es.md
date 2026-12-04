@@ -134,7 +134,7 @@ azure-local/
 │   ├── api-gateway/              :4000, todos los dominios + Hub de WebSocket
 │   ├── shared-backend/           HotConfigService, DockerOrchestratorService, Hub, bootstrapService
 │   └── svc-<id>/                 un servicio por módulo (:4001–4010), desplegable por separado
-├── docker/                       Dockerfiles, plantilla y configuración del edge de nginx, datos semilla, init de Postgres
+├── docker/                       Dockerfiles, plantilla y configuración del edge de nginx
 ├── docs/diagrams/                diagramas Mermaid y vistas de Archify
 ├── scripts/                      dev, wrapper de docker (con WSL), build-web, gen-split
 ├── docker-compose.yml            local: emuladores + backend + web
@@ -176,9 +176,7 @@ Es el único comando que necesita un clon nuevo:
 docker compose up -d --build      # o: pnpm docker:up
 ```
 
-Arranca los emuladores más `buswatch-backend` (:4000) y `buswatch-web` (:5173). El primer arranque carga una demo que funciona:
-- `GET /mock/demo/hello/:name` en el Sandbox, con tres escenarios;
-- el mismo mock publicado en APIM en `/apim/demo/*`.
+Arranca los emuladores más `buswatch-backend` (:4000) y `buswatch-web` (:5173). Todo arranca vacío: sin topics, tablas, mocks ni APIs.
 
 | Comando | Qué hace |
 |---|---|

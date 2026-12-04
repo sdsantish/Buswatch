@@ -183,13 +183,6 @@ else
   ((ERRORS++))
 fi
 
-if grep -q "gateway.config.json" docker-entrypoint.sh; then
-  echo -e "${GREEN}✓${NC} Auto-seed function found"
-else
-  echo -e "${RED}✗${NC} Auto-seed function missing"
-  ((ERRORS++))
-fi
-
 echo ""
 echo "======================================"
 echo "📊 Summary"
