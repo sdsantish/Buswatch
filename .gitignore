@@ -28,3 +28,6 @@ dist-web
 
 # Configuración en caliente de los servicios (HotConfigService)
 .buswatch-data
+
+# Contexto privado del dueño para agentes (AGENTS.md lo referencia)
+AGENTS.local.md

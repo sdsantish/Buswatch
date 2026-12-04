@@ -47,7 +47,7 @@ Es un monorepo de pnpm: un **App Shell** con **un microfrontend por servicio de 
 | [**docs/diagrams/archify/**](docs/diagrams/README.md#interactive-archify) | Vistas interactivas (Archify): [arquitectura](docs/diagrams/archify/buswatch.architecture.html), [llamada a APIM](docs/diagrams/archify/apim-request.sequence.html) e [ingesta de telemetría](docs/diagrams/archify/telemetry-ingestion.sequence.html). Se abren en el navegador. |
 | [`be-services/README.md`](be-services/README.md) | Backend: proyectos y puertos, configuración en caliente, orquestación de Docker, Hub de WebSocket y sus eventos, rutas de Storage en detalle. |
 | `packages/mfe-<id>/README.md`, `be-services/svc-<id>/README.md` | Un README por módulo, front y back. |
-| [`CLAUDE.md`](CLAUDE.md) | Reglas para construir módulos: blueprint de MFE, regla de backend, cero UI placebo, sistema de diseño. |
+| [`AGENTS.md`](AGENTS.md) | Guía para agentes de código y reglas para construir módulos: blueprint de MFE, regla de backend, cero UI placebo, sistema de diseño, convenciones. `CLAUDE.md`, `GEMINI.md` y `.github/copilot-instructions.md` apuntan a ella. |
 
 ---
 
@@ -140,7 +140,7 @@ azure-local/
 ├── docker-compose.yml            local: emuladores + backend + web
 ├── docker-compose.split.yml      otros ambientes: un contenedor por servicio y por MFE
 ├── config.example.json           topología de Service Bus cuando no existe config.json
-└── CLAUDE.md                     reglas de los módulos
+└── AGENTS.md                     guía de agentes y reglas de los módulos (CLAUDE.md, GEMINI.md, Copilot apuntan aquí)
 ```
 
 ---
@@ -319,7 +319,7 @@ En modo federado, el shell resuelve la URL de cada `remoteEntry` en tiempo de ej
 
 ## Agregar un módulo
 
-Las reglas completas están en [CLAUDE.md](CLAUDE.md). En resumen:
+Las reglas completas están en [AGENTS.md](AGENTS.md). En resumen:
 
 - `packages/mfe-<id>` con `defineRemoteConfig({ id })` y un `App` exportado por defecto (botón Settings, Spin up si tiene contenedor, `useRoom`, `config:reloaded`);
 - `be-services/svc-<id>` con un `HotConfigService`, DTO de `class-validator` y `bootstrapService`;

@@ -17,6 +17,7 @@ import {
   type RowsRequest,
   type RowsResult,
   type SchemaInfo,
+  type SchemaObject,
 } from './driver.js';
 
 const q = (name: string) => `[${name.replace(/]/g, ']]')}]`;
@@ -29,6 +30,34 @@ function typeName(column: sql.IColumnMetadata[string]): string {
   if (/decimal|numeric/.test(base) && column.precision) return `${base}(${column.precision},${column.scale ?? 0})`;
   return base;
 }
+
+/** Functions, procedures, DML triggers, indexes and sequences of user schemas. */
+const SQLSERVER_OBJECTS = `
+  SELECT s.name AS [schema],
+         CASE WHEN o.type IN ('P','PC') THEN 'procedure' ELSE 'function' END AS kind,
+         o.name, NULL AS tbl,
+         CASE RTRIM(o.type) WHEN 'FN' THEN 'scalar' WHEN 'FS' THEN 'scalar (CLR)' WHEN 'IF' THEN 'inline table' WHEN 'TF' THEN 'table' WHEN 'FT' THEN 'table (CLR)' WHEN 'PC' THEN 'CLR' END AS detail
+    FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+   WHERE o.type IN ('FN','IF','TF','FS','FT','P','PC') AND o.is_ms_shipped = 0
+  UNION ALL
+  SELECT s.name, 'trigger', t.name, p.name,
+         CASE WHEN t.is_instead_of_trigger = 1 THEN 'INSTEAD OF ' ELSE 'AFTER ' END +
+         ISNULL(STUFF((SELECT ' OR ' + e.type_desc FROM sys.trigger_events e WHERE e.object_id = t.object_id FOR XML PATH('')), 1, 4, ''), '') +
+         CASE WHEN t.is_disabled = 1 THEN ' · disabled' ELSE '' END
+    FROM sys.triggers t JOIN sys.objects p ON p.object_id = t.parent_id JOIN sys.schemas s ON s.schema_id = p.schema_id
+   WHERE t.parent_class = 1 AND t.is_ms_shipped = 0
+  UNION ALL
+  SELECT s.name, 'index', i.name, o.name,
+         CASE WHEN i.is_primary_key = 1 THEN 'primary key · ' WHEN i.is_unique = 1 THEN 'unique · ' ELSE '' END + LOWER(i.type_desc) + ' (' +
+         ISNULL(STUFF((SELECT ', ' + c.name FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                        WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0
+                        ORDER BY ic.key_ordinal FOR XML PATH('')), 1, 2, ''), '') + ')'
+    FROM sys.indexes i JOIN sys.objects o ON o.object_id = i.object_id JOIN sys.schemas s ON s.schema_id = o.schema_id
+   WHERE i.name IS NOT NULL AND o.type IN ('U','V') AND o.is_ms_shipped = 0
+  UNION ALL
+  SELECT s.name, 'sequence', sq.name, NULL, TYPE_NAME(sq.user_type_id)
+    FROM sys.sequences sq JOIN sys.schemas s ON s.schema_id = sq.schema_id
+  ORDER BY 1, 2, 3`;
 
 /** SQL Server, and Azure SQL Database with the same driver (ssl = encrypt). */
 export class SqlServerDriver implements DbDriver {
@@ -98,7 +127,7 @@ export class SqlServerDriver implements DbDriver {
   }
 
   async schemas(database: string): Promise<SchemaInfo[]> {
-    return this.request(database, async (request) => {
+    return this.request(database, async (request, pool) => {
       const { recordset } = await request.query<{ schema: string; name: string | null; type: string | null; rows: number | null; bytes: number | null }>(`
         SELECT s.name AS [schema], o.name AS name, RTRIM(o.type) AS type,
                (SELECT SUM(p.rows) FROM sys.partitions p WHERE p.object_id = o.object_id AND p.index_id IN (0, 1)) AS rows,
@@ -107,13 +136,17 @@ export class SqlServerDriver implements DbDriver {
         LEFT JOIN sys.objects o ON o.schema_id = s.schema_id AND o.type IN ('U','V') AND o.is_ms_shipped = 0
         WHERE s.name NOT IN ('sys','INFORMATION_SCHEMA','guest') AND s.name NOT LIKE 'db[_]%'
         ORDER BY s.name, o.name`);
-      const schemas = new Map<string, SchemaInfo['tables']>();
+      const schemas = new Map<string, SchemaInfo>();
       for (const row of recordset) {
-        const list = schemas.get(row.schema) ?? [];
-        if (row.name) list.push({ name: row.name, kind: row.type === 'V' ? 'view' : 'table', estimatedRows: Number(row.rows ?? 0), sizeBytes: row.type === 'V' ? null : Number(row.bytes ?? 0) });
-        schemas.set(row.schema, list);
+        const schema = schemas.get(row.schema) ?? { name: row.schema, tables: [], objects: [] };
+        if (row.name) schema.tables.push({ name: row.name, kind: row.type === 'V' ? 'view' : 'table', estimatedRows: Number(row.rows ?? 0), sizeBytes: row.type === 'V' ? null : Number(row.bytes ?? 0) });
+        schemas.set(row.schema, schema);
       }
-      return [...schemas.entries()].map(([name, tables]) => ({ name, tables }));
+      const { recordset: objects } = await pool.request().query<{ schema: string; kind: SchemaObject['kind']; name: string; tbl: string | null; detail: string | null }>(SQLSERVER_OBJECTS);
+      for (const row of objects) {
+        schemas.get(row.schema)?.objects.push({ kind: row.kind, name: row.name, ...(row.tbl ? { table: row.tbl } : {}), ...(row.detail ? { detail: row.detail } : {}) });
+      }
+      return [...schemas.values()];
     });
   }
 

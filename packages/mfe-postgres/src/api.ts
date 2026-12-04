@@ -44,9 +44,22 @@ export interface TableInfo {
   sizeBytes: number | null
 }
 
+export type SchemaObjectKind = 'function' | 'procedure' | 'trigger' | 'index' | 'sequence'
+
+/** Non-relation objects of a schema, listed in the explorer by kind. */
+export interface SchemaObject {
+  kind: SchemaObjectKind
+  name: string
+  /** Table or view the trigger or index belongs to. */
+  table?: string
+  /** Function arguments and return type, trigger timing and events, index columns. */
+  detail?: string
+}
+
 export interface SchemaInfo {
   name: string
   tables: TableInfo[]
+  objects: SchemaObject[]
 }
 
 export interface ColumnInfo {

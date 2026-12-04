@@ -17,6 +17,7 @@ import {
   type RowsRequest,
   type RowsResult,
   type SchemaInfo,
+  type SchemaObject,
   type TableInfo,
 } from './driver.js';
 
@@ -121,14 +122,56 @@ export class PostgresDriver implements DbDriver {
           AND n.nspname NOT LIKE 'pg_temp%' AND n.nspname NOT LIKE 'pg_toast_temp%'
         ORDER BY n.nspname, c.relname`);
       const kinds: Record<string, TableInfo['kind']> = { r: 'table', v: 'view', m: 'materialized view', p: 'partitioned table', f: 'foreign table' };
-      const schemas = new Map<string, TableInfo[]>();
+      const schemas = new Map<string, SchemaInfo>();
       for (const row of rows) {
-        const list = schemas.get(row.schema) ?? [];
-        if (row.name) list.push({ name: row.name, kind: kinds[row.relkind ?? 'r'] ?? 'table', estimatedRows: Number(row.estimate ?? 0), sizeBytes: row.size === null ? null : Number(row.size) });
-        schemas.set(row.schema, list);
+        const schema = schemas.get(row.schema) ?? { name: row.schema, tables: [], objects: [] };
+        if (row.name) schema.tables.push({ name: row.name, kind: kinds[row.relkind ?? 'r'] ?? 'table', estimatedRows: Number(row.estimate ?? 0), sizeBytes: row.size === null ? null : Number(row.size) });
+        schemas.set(row.schema, schema);
       }
-      return [...schemas.entries()].map(([name, tables]) => ({ name, tables }));
+      for (const object of await this.objectsWith(client)) schemas.get(object.schema)?.objects.push(object.item);
+      return [...schemas.values()];
     });
+  }
+
+  /** Functions, procedures, triggers, indexes and sequences, without the ones extensions own. */
+  private async objectsWith(client: pg.PoolClient): Promise<Array<{ schema: string; item: SchemaObject }>> {
+    const { rows } = await client.query<{ schema: string; kind: SchemaObject['kind']; name: string; tbl: string | null; detail: string | null }>(`
+      WITH user_ns AS (
+        SELECT oid, nspname FROM pg_namespace
+        WHERE nspname NOT IN ('pg_catalog','information_schema','pg_toast')
+          AND nspname NOT LIKE 'pg_temp%' AND nspname NOT LIKE 'pg_toast_temp%'
+      ), ext AS (
+        SELECT objid FROM pg_depend WHERE deptype = 'e'
+      )
+      SELECT n.nspname AS schema, CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END AS kind, p.proname AS name, NULL AS tbl,
+             '(' || pg_get_function_identity_arguments(p.oid) || ')' ||
+             CASE WHEN p.prokind = 'p' THEN '' ELSE ' → ' || format_type(p.prorettype, NULL) END AS detail
+        FROM pg_proc p JOIN user_ns n ON n.oid = p.pronamespace
+       WHERE p.prokind IN ('f','p') AND p.oid NOT IN (SELECT objid FROM ext)
+      UNION ALL
+      SELECT n.nspname, 'trigger', t.tgname, c.relname,
+             CASE WHEN t.tgtype & 64 <> 0 THEN 'INSTEAD OF' WHEN t.tgtype & 2 <> 0 THEN 'BEFORE' ELSE 'AFTER' END || ' ' ||
+             concat_ws(' OR ',
+               CASE WHEN t.tgtype & 4 <> 0 THEN 'INSERT' END,
+               CASE WHEN t.tgtype & 16 <> 0 THEN 'UPDATE' END,
+               CASE WHEN t.tgtype & 8 <> 0 THEN 'DELETE' END,
+               CASE WHEN t.tgtype & 32 <> 0 THEN 'TRUNCATE' END) ||
+             CASE WHEN t.tgtype & 1 <> 0 THEN ' · row' ELSE ' · statement' END ||
+             CASE WHEN t.tgenabled = 'D' THEN ' · disabled' ELSE '' END
+        FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN user_ns n ON n.oid = c.relnamespace
+       WHERE NOT t.tgisinternal
+      UNION ALL
+      SELECT n.nspname, 'index', ic.relname, c.relname,
+             CASE WHEN i.indisprimary THEN 'primary key · ' WHEN i.indisunique THEN 'unique · ' ELSE '' END ||
+             regexp_replace(pg_get_indexdef(i.indexrelid), '^.* USING ', '')
+        FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_class c ON c.oid = i.indrelid JOIN user_ns n ON n.oid = c.relnamespace
+       WHERE ic.oid NOT IN (SELECT objid FROM ext)
+      UNION ALL
+      SELECT n.nspname, 'sequence', c.relname, NULL, format_type(s.seqtypid, NULL)
+        FROM pg_class c JOIN pg_sequence s ON s.seqrelid = c.oid JOIN user_ns n ON n.oid = c.relnamespace
+       WHERE c.relkind = 'S' AND c.oid NOT IN (SELECT objid FROM ext)
+      ORDER BY 1, 2, 3`);
+    return rows.map((row) => ({ schema: row.schema, item: { kind: row.kind, name: row.name, ...(row.tbl ? { table: row.tbl } : {}), ...(row.detail ? { detail: row.detail } : {}) } }));
   }
 
   private async columnsWith(client: pg.PoolClient, schema: string, table: string): Promise<ColumnInfo[]> {
