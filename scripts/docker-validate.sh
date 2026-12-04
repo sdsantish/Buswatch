@@ -95,7 +95,6 @@ echo ""
 echo "3️⃣  Checking Seed Configurations..."
 echo "======================================"
 check_file "docker/servicebus/Config.json" "Service Bus config"
-check_file "docker/postgres/init.sql" "PostgreSQL init"
 check_file ".env.docker.example" ".env.docker.example"
 
 echo ""
