@@ -139,7 +139,7 @@ azure-local/
 ├── scripts/                      dev, wrapper de docker (con WSL), build-web, gen-split
 ├── docker-compose.yml            local: emuladores + backend + web
 ├── docker-compose.split.yml      otros ambientes: un contenedor por servicio y por MFE
-├── config.example.json           topología de Service Bus cuando no existe config.json
+├── config.example.json           topología vacía de Service Bus cuando no existe config.json
 └── AGENTS.md                     guía de agentes y reglas de los módulos (CLAUDE.md, GEMINI.md, Copilot apuntan aquí)
 ```
 
@@ -304,7 +304,7 @@ En modo federado, el shell resuelve la URL de cada `remoteEntry` en tiempo de ej
 - **Barra de actividad**: los 10 módulos en 3 grupos (core, ops, data), `Alt+1`…`Alt+0`, cada uno con un indicador de estado en vivo.
 - **Cabecera**: breadcrumb (cada módulo lo extiende), paleta de comandos (`Ctrl/⌘+K`), campo de correlación global (pega un OperationId para seguirlo entre módulos) y **Export / Import** del workspace (`buswatch-workspace.json`, [SD-13](docs/diagrams/sequence-diagrams/sd-13-workspace.mmd)).
 - **Resiliencia**: cada módulo se monta detrás de un error boundary. Un remote offline muestra el comando que lo arranca; un fallo queda dentro de ese módulo.
-- **Deep links**: el estado del módulo vive en la query de la URL (`/postgres?schema=orders&table=events`, `/telemetry?op=<id>`). Atrás y adelante funcionan.
+- **Deep links**: el estado del módulo vive en la query de la URL (`/postgres?schema=public&table=orders`, `/telemetry?op=<id>`). Atrás y adelante funcionan.
 
 **`@buswatch/shared-sdk`**
 

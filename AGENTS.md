@@ -43,7 +43,7 @@ azure-local/
 ├── scripts/                       dev.mjs, dev-focus.mjs, docker.mjs (WSL fallback), build-web.mjs, gen-split.mjs, env.mjs
 ├── docker-compose.yml             local: emulators + backend + web
 ├── docker-compose.split.yml       other environments: one container per svc and per MFE behind buswatch-edge
-├── config.example.json            Service Bus topology used when config.json is absent
+├── config.example.json            empty Service Bus topology used when config.json is absent
 └── .buswatch-data/                runtime state (git-ignored): module configs, app registries, TLS CA, vault
 ```
 
